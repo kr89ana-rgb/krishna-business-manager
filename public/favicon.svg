@@ -1,0 +1,7 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#071A38"/>
+  <path d="M64 45 Q65 17 94 7 Q105 34 83 51" fill="#168C55" stroke="#D4AF62" stroke-width="2"/>
+  <ellipse cx="88" cy="29" rx="9" ry="15" transform="rotate(20 88 29)" fill="#168C9B" stroke="#F8D477" stroke-width="2"/>
+  <circle cx="88" cy="29" r="4" fill="#F8D477"/>
+  <text x="64" y="103" text-anchor="middle" font-family="Georgia,serif" font-size="65" font-weight="bold" fill="#D4AF62">KR</text>
+</svg>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -34,6 +35,18 @@ type CashbookEntry = {
   description: string | null;
   entry_date: string;
 };
+
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
+
+const primaryButton =
+  "rounded-xl bg-[#0B1F3A] px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-[#16365d] disabled:cursor-not-allowed disabled:opacity-50";
+
+const goldButton =
+  "rounded-xl bg-[#D4AF37] px-5 py-3 font-semibold text-[#0B1F3A] shadow-sm transition hover:bg-[#c49b25]";
+
+const cardClass =
+  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6";
 
 export default function CustomersPage() {
   const [userId, setUserId] = useState("");
@@ -73,23 +86,15 @@ export default function CustomersPage() {
       transactionResult,
       cashbookResult,
     ] = await Promise.all([
-      supabase
-        .from("customers")
-        .select("*")
-        .eq("user_id", id)
-        .order("name"),
+      supabase.from("customers").select("*")
+        .eq("user_id", id).order("name"),
 
-      supabase
-        .from("transactions")
-        .select("*")
+      supabase.from("transactions").select("*")
         .eq("user_id", id)
         .order("transaction_date", { ascending: false }),
 
-      supabase
-        .from("cashbook_entries")
-        .select(
-          "id, user_id, customer_id, entry_type, amount, description, entry_date"
-        )
+      supabase.from("cashbook_entries")
+        .select("id, user_id, customer_id, entry_type, amount, description, entry_date")
         .eq("user_id", id)
         .not("customer_id", "is", null)
         .order("entry_date", { ascending: false }),
@@ -110,27 +115,23 @@ export default function CustomersPage() {
       return;
     }
 
-    const cashbookTransactions: Transaction[] = (
-      (cashbookResult.data || []) as CashbookEntry[]
-    )
-      .filter((entry) => entry.customer_id)
-      .map((entry) => ({
-        id: `cashbook-${entry.id}`,
-        user_id: entry.user_id,
-        customer_id: entry.customer_id as string,
-        transaction_type:
-          entry.entry_type === "cash_in" ? "received" : "paid",
-        amount: Number(entry.amount),
-        payment_mode: "Cashbook",
-        description: entry.description,
-        transaction_date: entry.entry_date,
-      }));
-
-    const manualTransactions =
-      (transactionResult.data || []) as Transaction[];
+    const cashbookTransactions: Transaction[] =
+      ((cashbookResult.data || []) as CashbookEntry[])
+        .filter((entry) => entry.customer_id)
+        .map((entry) => ({
+          id: `cashbook-${entry.id}`,
+          user_id: entry.user_id,
+          customer_id: entry.customer_id as string,
+          transaction_type:
+            entry.entry_type === "cash_in" ? "received" : "paid",
+          amount: Number(entry.amount),
+          payment_mode: "Cashbook",
+          description: entry.description,
+          transaction_date: entry.entry_date,
+        }));
 
     const allTransactions = [
-      ...manualTransactions,
+      ...((transactionResult.data || []) as Transaction[]),
       ...cashbookTransactions,
     ].sort((a, b) =>
       b.transaction_date.localeCompare(a.transaction_date)
@@ -145,7 +146,6 @@ export default function CustomersPage() {
       const updated = list.find(
         (c) => c.id === selectedCustomer.id
       );
-
       setSelectedCustomer(updated || null);
     }
   }
@@ -169,12 +169,8 @@ export default function CustomersPage() {
   }, []);
 
   const filteredCustomers = customers.filter((c) => {
-    const details =
-      String(c.name) + " " + String(c.phone || "");
-
-    return details
-      .toLowerCase()
-      .includes(search.toLowerCase());
+    const details = String(c.name) + " " + String(c.phone || "");
+    return details.toLowerCase().includes(search.toLowerCase());
   });
 
   const customerTransactions = selectedCustomer
@@ -218,17 +214,14 @@ export default function CustomersPage() {
     };
 
     const result = editingId
-      ? await supabase
-          .from("customers")
+      ? await supabase.from("customers")
           .update(customerData)
           .eq("id", editingId)
           .eq("user_id", userId)
-      : await supabase
-          .from("customers")
-          .insert({
-            ...customerData,
-            user_id: userId,
-          });
+      : await supabase.from("customers").insert({
+          ...customerData,
+          user_id: userId,
+        });
 
     if (result.error) {
       setMessage(result.error.message);
@@ -247,10 +240,7 @@ export default function CustomersPage() {
     setPhone(customer.phone || "");
     setAddress(customer.address || "");
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function deleteCustomer(customer: Customer) {
@@ -265,12 +255,9 @@ export default function CustomersPage() {
       return;
     }
 
-    if (!window.confirm("Delete " + customer.name + "?")) {
-      return;
-    }
+    if (!window.confirm("Delete " + customer.name + "?")) return;
 
-    const { error } = await supabase
-      .from("customers")
+    const { error } = await supabase.from("customers")
       .delete()
       .eq("id", customer.id)
       .eq("user_id", userId);
@@ -281,7 +268,6 @@ export default function CustomersPage() {
       if (selectedCustomer?.id === customer.id) {
         setSelectedCustomer(null);
       }
-
       setMessage("Customer deleted successfully!");
       await loadData();
     }
@@ -305,17 +291,15 @@ export default function CustomersPage() {
     setSaving(true);
     setMessage("");
 
-    const { error } = await supabase
-      .from("transactions")
-      .insert({
-        user_id: userId,
-        customer_id: selectedCustomer.id,
-        transaction_type: type,
-        amount: value,
-        payment_mode: paymentMode,
-        description: description.trim(),
-        transaction_date: transactionDate,
-      });
+    const { error } = await supabase.from("transactions").insert({
+      user_id: userId,
+      customer_id: selectedCustomer.id,
+      transaction_type: type,
+      amount: value,
+      payment_mode: paymentMode,
+      description: description.trim(),
+      transaction_date: transactionDate,
+    });
 
     if (error) {
       setMessage(error.message);
@@ -350,15 +334,11 @@ export default function CustomersPage() {
     const workbook = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.json_to_sheet(summary),
-      "Summary"
+      workbook, XLSX.utils.json_to_sheet(summary), "Summary"
     );
 
     XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.json_to_sheet(rows),
-      "Ledger"
+      workbook, XLSX.utils.json_to_sheet(rows), "Ledger"
     );
 
     XLSX.writeFile(
@@ -373,14 +353,10 @@ export default function CustomersPage() {
     const doc = new jsPDF();
 
     doc.setFontSize(18);
-    doc.text("KRISHNA AND MOTORS", 105, 15, {
-      align: "center",
-    });
+    doc.text("KRISHNA AND MOTORS", 105, 15, { align: "center" });
 
     doc.setFontSize(14);
-    doc.text("CUSTOMER LEDGER", 105, 24, {
-      align: "center",
-    });
+    doc.text("CUSTOMER LEDGER", 105, 24, { align: "center" });
 
     doc.setFontSize(10);
     doc.text("Customer: " + selectedCustomer.name, 14, 36);
@@ -396,8 +372,7 @@ export default function CustomersPage() {
       ],
     });
 
-    const finalY =
-      (doc as any).lastAutoTable?.finalY || 90;
+    const finalY = (doc as any).lastAutoTable?.finalY || 90;
 
     autoTable(doc, {
       startY: finalY + 10,
@@ -419,48 +394,68 @@ export default function CustomersPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        Loading Customer Management...
+      <main className="min-h-screen flex items-center justify-center bg-[#f4f6fb] text-[#0B1F3A]">
+        <div className="text-center">
+          <div className="mx-auto mb-3 h-10 w-10 animate-spin rounded-full border-4 border-amber-400 border-t-transparent" />
+          <p className="font-semibold">Loading Customer Management...</p>
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gray-100 p-4 md:p-8 text-gray-800">
-      <div className="max-w-7xl mx-auto">
-        <header className="flex flex-wrap justify-between items-center gap-3 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold">
-              Customer Management
-            </h1>
-            <p className="text-gray-500">
-              KRISHNA BUSINESS MANAGER
-            </p>
+    <main className="min-h-screen bg-[#f4f6fb] p-4 text-slate-800 md:p-8">
+      <div className="mx-auto max-w-7xl">
+
+        <header className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#0B1F3A] p-5 text-white shadow-lg md:p-7">
+          <div className="flex items-center gap-4">
+            <img
+              src="/krishna-logo.svg"
+              alt="Krishna Business Manager"
+              className="h-14 w-14 rounded-xl bg-white p-1 object-contain"
+            />
+            <div>
+              <h1 className="text-2xl font-bold md:text-3xl">
+                Customer Management
+              </h1>
+              <p className="mt-1 text-sm text-amber-300">
+                KRISHNA BUSINESS MANAGER
+              </p>
+            </div>
           </div>
 
           <a
             href="/"
-            className="bg-gray-800 text-white px-5 py-2 rounded-lg"
+            className="rounded-xl border border-amber-400 px-5 py-3 font-semibold text-amber-300 transition hover:bg-amber-400 hover:text-[#0B1F3A]"
           >
-            Back to Cashbook
+            ← Back to Dashboard
           </a>
         </header>
 
         {message && (
-          <div className="bg-blue-100 text-blue-800 p-3 rounded-lg mb-5">
+          <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 font-medium text-[#0B1F3A]">
             {message}
           </div>
         )}
 
-        <div className="grid md:grid-cols-2 gap-5 mb-6">
-          <section className="bg-white p-5 rounded-xl shadow">
-            <h2 className="text-xl font-bold mb-4">
-              {editingId ? "Edit Customer" : "Add New Customer"}
-            </h2>
+        <div className="mb-6 grid gap-5 md:grid-cols-2">
+
+          <section className={cardClass}>
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-amber-100 p-3 text-xl">♙</div>
+              <div>
+                <h2 className="text-xl font-bold text-[#0B1F3A]">
+                  {editingId ? "Edit Customer" : "Add New Customer"}
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Customer contact details
+                </p>
+              </div>
+            </div>
 
             <form onSubmit={saveCustomer} className="space-y-3">
               <input
-                className="w-full border p-3 rounded-lg"
+                className={inputClass}
                 placeholder="Customer Name *"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
@@ -468,37 +463,30 @@ export default function CustomersPage() {
               />
 
               <input
-                className="w-full border p-3 rounded-lg"
+                className={inputClass}
                 placeholder="Mobile Number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
 
               <textarea
-                className="w-full border p-3 rounded-lg"
+                className={inputClass}
                 placeholder="Customer Address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                rows={3}
               />
 
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-blue-600 text-white px-5 py-3 rounded-lg"
-                >
-                  {saving
-                    ? "Saving..."
-                    : editingId
-                      ? "Update Customer"
-                      : "Save Customer"}
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" disabled={saving} className={primaryButton}>
+                  {saving ? "Saving..." : editingId ? "Update Customer" : "Save Customer"}
                 </button>
 
                 {editingId && (
                   <button
                     type="button"
                     onClick={resetCustomerForm}
-                    className="bg-gray-200 px-5 py-3 rounded-lg"
+                    className="rounded-xl bg-slate-100 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-200"
                   >
                     Cancel
                   </button>
@@ -507,26 +495,22 @@ export default function CustomersPage() {
             </form>
           </section>
 
-          <section className="bg-white p-5 rounded-xl shadow">
-            <h2 className="text-xl font-bold mb-4">
+          <section className={`${cardClass} flex flex-col justify-center`}>
+            <h2 className="mb-5 text-xl font-bold text-[#0B1F3A]">
               Customer Overview
             </h2>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">
-                  Total Customers
-                </p>
-                <p className="text-2xl font-bold">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-5">
+                <p className="text-sm font-medium text-slate-500">Total Customers</p>
+                <p className="mt-2 text-3xl font-bold text-[#0B1F3A]">
                   {customers.length}
                 </p>
               </div>
 
-              <div className="bg-green-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">
-                  Transactions
-                </p>
-                <p className="text-2xl font-bold">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+                <p className="text-sm font-medium text-slate-500">Transactions</p>
+                <p className="mt-2 text-3xl font-bold text-[#0B1F3A]">
                   {transactions.length}
                 </p>
               </div>
@@ -534,82 +518,74 @@ export default function CustomersPage() {
           </section>
         </div>
 
-        <section className="bg-white p-5 rounded-xl shadow mb-6">
-          <h2 className="text-xl font-bold mb-4">
-            Customer List
-          </h2>
+        <section className={`${cardClass} mb-6`}>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-[#0B1F3A]">Customer List</h2>
+              <p className="text-sm text-slate-500">
+                Search and manage your customers
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-[#0B1F3A]">
+              {filteredCustomers.length} Customers
+            </span>
+          </div>
 
           <input
-            className="w-full border p-3 rounded-lg mb-4"
+            className={`${inputClass} mb-5`}
             placeholder="Search customer by name or mobile..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
 
           {filteredCustomers.length === 0 ? (
-            <p className="text-gray-500">No customers found.</p>
+            <p className="rounded-xl bg-slate-50 p-5 text-center text-slate-500">
+              No customers found.
+            </p>
           ) : (
             <div className="space-y-3">
               {filteredCustomers.map((customer) => {
                 const received = transactions
-                  .filter(
-                    (t) =>
-                      t.customer_id === customer.id &&
-                      t.transaction_type === "received"
-                  )
+                  .filter((t) => t.customer_id === customer.id && t.transaction_type === "received")
                   .reduce((sum, t) => sum + Number(t.amount), 0);
 
                 const paid = transactions
-                  .filter(
-                    (t) =>
-                      t.customer_id === customer.id &&
-                      t.transaction_type === "paid"
-                  )
+                  .filter((t) => t.customer_id === customer.id && t.transaction_type === "paid")
                   .reduce((sum, t) => sum + Number(t.amount), 0);
 
                 return (
                   <div
                     key={customer.id}
-                    className="border rounded-lg p-4"
+                    className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-amber-400 hover:shadow-md"
                   >
-                    <div className="flex flex-wrap justify-between gap-3">
-                      <div>
-                        <h3 className="font-bold text-lg">
+                    <div className="flex flex-wrap justify-between gap-4">
+                      <div className="min-w-0">
+                        <h3 className="text-lg font-bold text-[#0B1F3A]">
                           {customer.name}
                         </h3>
-
-                        <p className="text-sm text-gray-500">
-                          {customer.phone || "No mobile number"}
+                        <p className="mt-1 text-sm text-slate-500">
+                          ☎ {customer.phone || "No mobile number"}
                         </p>
-
-                        <p className="text-sm text-gray-500">
-                          {customer.address || ""}
-                        </p>
-
-                        <p className="mt-2 font-semibold">
-                          Balance: ₹
-                          {(received - paid).toFixed(2)}
+                        {customer.address && (
+                          <p className="mt-1 text-sm text-slate-500">
+                            {customer.address}
+                          </p>
+                        )}
+                        <p className="mt-3 font-bold text-[#0B1F3A]">
+                          Balance: ₹{(received - paid).toFixed(2)}
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 items-center">
-                        <button
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="bg-blue-600 text-white px-3 py-2 rounded-lg"
-                        >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button onClick={() => setSelectedCustomer(customer)} className={primaryButton}>
                           View Ledger
                         </button>
-
-                        <button
-                          onClick={() => editCustomer(customer)}
-                          className="bg-yellow-500 text-white px-3 py-2 rounded-lg"
-                        >
+                        <button onClick={() => editCustomer(customer)} className={goldButton}>
                           Edit
                         </button>
-
                         <button
                           onClick={() => deleteCustomer(customer)}
-                          className="bg-red-600 text-white px-3 py-2 rounded-lg"
+                          className="rounded-xl bg-red-50 px-4 py-3 font-semibold text-red-700 hover:bg-red-100"
                         >
                           Delete
                         </button>
@@ -624,109 +600,82 @@ export default function CustomersPage() {
 
         {selectedCustomer && (
           <>
-            <section className="bg-white p-5 rounded-xl shadow mb-6">
-              <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+            <section className={`${cardClass} mb-6`}>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold">
-                    Ledger: {selectedCustomer.name}
+                  <p className="text-sm font-semibold text-amber-600">CUSTOMER LEDGER</p>
+                  <h2 className="text-xl font-bold text-[#0B1F3A]">
+                    {selectedCustomer.name}
                   </h2>
-                  <p className="text-gray-500">
+                  <p className="text-sm text-slate-500">
                     {selectedCustomer.phone || ""}
                   </p>
                 </div>
 
                 <button
                   onClick={() => setSelectedCustomer(null)}
-                  className="bg-gray-200 px-4 py-2 rounded-lg"
+                  className="rounded-xl bg-slate-100 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-200"
                 >
                   Close Ledger
                 </button>
               </div>
 
-              <div className="grid sm:grid-cols-3 gap-3 mb-5">
-                <div className="bg-green-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">
-                    Total Received
-                  </p>
-                  <p className="text-xl font-bold text-green-700">
+              <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                  <p className="text-sm text-green-700">Total Received</p>
+                  <p className="mt-2 text-xl font-bold text-green-800">
                     ₹{totalReceived.toFixed(2)}
                   </p>
                 </div>
 
-                <div className="bg-red-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">
-                    Total Paid
-                  </p>
-                  <p className="text-xl font-bold text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm text-red-700">Total Paid</p>
+                  <p className="mt-2 text-xl font-bold text-red-800">
                     ₹{totalPaid.toFixed(2)}
                   </p>
                 </div>
 
-                <div className="bg-blue-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">
-                    Net Balance
-                  </p>
-                  <p className="text-xl font-bold text-blue-700">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm text-[#0B1F3A]">Net Balance</p>
+                  <p className="mt-2 text-xl font-bold text-[#0B1F3A]">
                     ₹{balance.toFixed(2)}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-3 mb-6">
-                <button
-                  onClick={downloadPDF}
-                  className="bg-red-600 text-white px-4 py-2 rounded-lg"
-                >
+              <div className="mb-6 flex flex-wrap gap-3">
+                <button onClick={downloadPDF} className="rounded-xl bg-red-700 px-4 py-3 font-semibold text-white hover:bg-red-800">
                   Download PDF
                 </button>
-
-                <button
-                  onClick={downloadExcel}
-                  className="bg-green-700 text-white px-4 py-2 rounded-lg"
-                >
+                <button onClick={downloadExcel} className={primaryButton}>
                   Export Excel
                 </button>
               </div>
 
-              <h3 className="font-bold text-lg mb-3">
-                Add Ledger Entry
-              </h3>
+              <div className="mb-4 border-b border-amber-200 pb-3">
+                <h3 className="text-lg font-bold text-[#0B1F3A]">
+                  Add Ledger Entry
+                </h3>
+              </div>
 
-              <form
-                onSubmit={saveTransaction}
-                className="grid md:grid-cols-2 gap-3"
-              >
-                <select
-                  className="border p-3 rounded-lg"
-                  value={type}
-                  onChange={(e) =>
-                    setType(e.target.value as "received" | "paid")
-                  }
-                >
-                  <option value="received">
-                    Money Received (Jama)
-                  </option>
-                  <option value="paid">
-                    Money Paid (Bhugtan)
-                  </option>
+              <form onSubmit={saveTransaction} className="grid gap-3 md:grid-cols-2">
+                <select className={inputClass} value={type} onChange={(e) => setType(e.target.value as "received" | "paid")}>
+                  <option value="received">Money Received (Jama)</option>
+                  <option value="paid">Money Paid (Bhugtan)</option>
                 </select>
 
                 <input
                   type="number"
                   min="0.01"
                   step="0.01"
-                  className="border p-3 rounded-lg"
+                  className={inputClass}
                   placeholder="Amount ₹"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   required
                 />
 
-                <select
-                  className="border p-3 rounded-lg"
-                  value={paymentMode}
-                  onChange={(e) => setPaymentMode(e.target.value)}
-                >
+                <select className={inputClass} value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
                   <option value="Cash">Cash</option>
                   <option value="UPI">UPI</option>
                   <option value="Bank">Bank Transfer</option>
@@ -735,42 +684,38 @@ export default function CustomersPage() {
 
                 <input
                   type="date"
-                  className="border p-3 rounded-lg"
+                  className={inputClass}
                   value={transactionDate}
                   onChange={(e) => setTransactionDate(e.target.value)}
                   required
                 />
 
                 <input
-                  className="border p-3 rounded-lg md:col-span-2"
+                  className={`${inputClass} md:col-span-2`}
                   placeholder="Description / Remarks"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
 
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-blue-600 text-white p-3 rounded-lg md:col-span-2"
-                >
+                <button type="submit" disabled={saving} className={`${primaryButton} md:col-span-2`}>
                   {saving ? "Saving..." : "Save Ledger Entry"}
                 </button>
               </form>
             </section>
 
-            <section className="bg-white p-5 rounded-xl shadow">
-              <h2 className="text-xl font-bold mb-4">
+            <section className={cardClass}>
+              <h2 className="mb-4 text-xl font-bold text-[#0B1F3A]">
                 Transaction History
               </h2>
 
               {customerTransactions.length === 0 ? (
-                <p className="text-gray-500">
+                <p className="rounded-xl bg-slate-50 p-5 text-center text-slate-500">
                   No transactions found.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-gray-100">
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[650px] text-left text-sm">
+                    <thead className="bg-[#0B1F3A] text-white">
                       <tr>
                         <th className="p-3">Date</th>
                         <th className="p-3">Type</th>
@@ -782,26 +727,20 @@ export default function CustomersPage() {
 
                     <tbody>
                       {customerTransactions.map((t) => (
-                        <tr key={t.id} className="border-b">
+                        <tr key={t.id} className="border-b border-slate-100 hover:bg-amber-50/50">
+                          <td className="p-3">{t.transaction_date}</td>
                           <td className="p-3">
-                            {t.transaction_date}
+                            <span className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              t.transaction_type === "received"
+                                ? "bg-green-100 text-green-800"
+                                : "bg-red-100 text-red-800"
+                            }`}>
+                              {t.transaction_type === "received" ? "Received" : "Paid"}
+                            </span>
                           </td>
-
-                          <td className="p-3">
-                            {t.transaction_type === "received"
-                              ? "Received"
-                              : "Paid"}
-                          </td>
-
-                          <td className="p-3">
-                            {t.description || "-"}
-                          </td>
-
-                          <td className="p-3">
-                            {t.payment_mode}
-                          </td>
-
-                          <td className="p-3 text-right font-semibold">
+                          <td className="p-3">{t.description || "-"}</td>
+                          <td className="p-3">{t.payment_mode}</td>
+                          <td className="p-3 text-right font-bold text-[#0B1F3A]">
                             ₹{Number(t.amount).toFixed(2)}
                           </td>
                         </tr>

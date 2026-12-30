@@ -31,6 +31,7 @@ function getToday() {
 }
 
 function formatDate(date: string) {
+  if (!date) return "-";
   return new Date(date + "T00:00:00").toLocaleDateString("en-IN");
 }
 
@@ -40,12 +41,19 @@ function money(amount: number) {
   });
 }
 
+const cardClass =
+  "bg-white border border-slate-200 rounded-2xl shadow-sm p-5";
+
+const inputClass =
+  "w-full border border-slate-200 rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] bg-white";
+
+const buttonClass =
+  "px-4 py-2.5 rounded-xl text-sm font-semibold transition hover:opacity-90";
+
 export default function ReportsPage() {
   const today = getToday();
 
-  const [startDate, setStartDate] = useState(
-    today.slice(0, 8) + "01"
-  );
+  const [startDate, setStartDate] = useState(today.slice(0, 8) + "01");
   const [endDate, setEndDate] = useState(today);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -68,7 +76,6 @@ export default function ReportsPage() {
 
       if (authError || !user) {
         setError("Please login first.");
-        setLoading(false);
         return;
       }
 
@@ -102,11 +109,14 @@ export default function ReportsPage() {
     }
   }
 
+  const customerName = (id: string) =>
+    customers.find((customer) => customer.id === id)?.name || "Unknown";
+
   const filteredTransactions = useMemo(() => {
     return transactions.filter(
       (item) =>
-        item.transaction_date >= startDate &&
-        item.transaction_date <= endDate
+        (!startDate || item.transaction_date >= startDate) &&
+        (!endDate || item.transaction_date <= endDate)
     );
   }, [transactions, startDate, endDate]);
 
@@ -121,35 +131,32 @@ export default function ReportsPage() {
   const netAmount = totalReceived - totalPaid;
 
   const customerReport = useMemo(() => {
-    return customers.map((customer) => {
-      const entries = filteredTransactions.filter(
-        (item) => item.customer_id === customer.id
-      );
+    return customers
+      .map((customer) => {
+        const entries = filteredTransactions.filter(
+          (item) => item.customer_id === customer.id
+        );
 
-      const received = entries
-        .filter((item) => item.transaction_type === "received")
-        .reduce((sum, item) => sum + Number(item.amount), 0);
+        const received = entries
+          .filter((item) => item.transaction_type === "received")
+          .reduce((sum, item) => sum + Number(item.amount), 0);
 
-      const paid = entries
-        .filter((item) => item.transaction_type === "paid")
-        .reduce((sum, item) => sum + Number(item.amount), 0);
+        const paid = entries
+          .filter((item) => item.transaction_type === "paid")
+          .reduce((sum, item) => sum + Number(item.amount), 0);
 
-      return {
-        name: customer.name,
-        received,
-        paid,
-        balance: received - paid,
-      };
-    }).filter(
-      (item) => item.received > 0 || item.paid > 0
-    );
+        return {
+          name: customer.name,
+          received,
+          paid,
+          balance: received - paid,
+        };
+      })
+      .filter((item) => item.received > 0 || item.paid > 0);
   }, [customers, filteredTransactions]);
 
   const dailyReport = useMemo(() => {
-    const grouped: Record<
-      string,
-      { received: number; paid: number }
-    > = {};
+    const grouped: Record<string, { received: number; paid: number }> = {};
 
     filteredTransactions.forEach((item) => {
       const date = item.transaction_date;
@@ -173,9 +180,7 @@ export default function ReportsPage() {
   function downloadExcel() {
     const transactionRows = filteredTransactions.map((item) => ({
       Date: formatDate(item.transaction_date),
-      Customer:
-        customers.find((customer) => customer.id === item.customer_id)
-          ?.name || "Unknown",
+      Customer: customerName(item.customer_id),
       Type: item.transaction_type,
       Amount: Number(item.amount),
       "Payment Mode": item.payment_mode || "",
@@ -222,100 +227,135 @@ export default function ReportsPage() {
   function downloadPDF() {
     const doc = new jsPDF();
 
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, 210, 32, "F");
+
+    doc.setTextColor(255, 255, 255);
     doc.setFontSize(18);
-    doc.text("KRISHNA BUSINESS MANAGER", 14, 18);
+    doc.setFont("helvetica", "bold");
+    doc.text("KRISHNA BUSINESS MANAGER", 14, 15);
 
-    doc.setFontSize(12);
-    doc.text("Business Transaction Report", 14, 27);
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "normal");
+    doc.text("Business Transaction Report", 14, 24);
 
+    doc.setTextColor(40, 40, 40);
     doc.setFontSize(10);
     doc.text(
       `Period: ${formatDate(startDate)} to ${formatDate(endDate)}`,
       14,
-      35
+      42
     );
 
-    doc.text(`Total Received: ${money(totalReceived)}`, 14, 44);
-    doc.text(`Total Paid: ${money(totalPaid)}`, 14, 51);
-    doc.text(`Net Amount: ${money(netAmount)}`, 14, 58);
+    doc.text(`Total Received: ${money(totalReceived)}`, 14, 51);
+    doc.text(`Total Paid: ${money(totalPaid)}`, 14, 58);
+    doc.text(`Net Amount: ${money(netAmount)}`, 14, 65);
 
     autoTable(doc, {
-      startY: 66,
+      startY: 73,
       head: [["Date", "Customer", "Type", "Amount"]],
       body: filteredTransactions.map((item) => [
         formatDate(item.transaction_date),
-        customers.find((c) => c.id === item.customer_id)?.name || "Unknown",
+        customerName(item.customer_id),
         item.transaction_type,
         money(Number(item.amount)),
       ]),
-      styles: { fontSize: 8 },
+      headStyles: {
+        fillColor: [11, 31, 58],
+        textColor: [255, 255, 255],
+      },
+      alternateRowStyles: {
+        fillColor: [245, 247, 250],
+      },
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+      },
     });
 
     doc.save("Krishna_Business_Report.pdf");
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Business Reports
-          </h1>
-          <p className="text-sm text-slate-500">
-            View your business transactions and customer reports.
-          </p>
+    <div className="min-h-screen bg-[#f4f6fb] p-4 md:p-7 space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <img
+            src="/krishna-logo.svg"
+            alt="Krishna Business Manager"
+            className="w-12 h-12 object-contain"
+          />
+          <div>
+            <h1 className="text-2xl md:text-3xl font-extrabold text-[#0B1F3A]">
+              Business Reports
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Business transactions aur customer reports
+            </p>
+          </div>
         </div>
 
         <button
           onClick={loadReports}
-          className="bg-slate-800 text-white px-4 py-2 rounded-lg"
+          disabled={loading}
+          className={`${buttonClass} bg-[#0B1F3A] text-white`}
         >
-          Refresh
+          {loading ? "Refreshing..." : "↻ Refresh Reports"}
         </button>
       </div>
 
+      {/* Error */}
       {error && (
-        <div className="bg-red-100 text-red-700 p-3 rounded-lg">
+        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl">
           {error}
         </div>
       )}
 
-      <div className="bg-white p-4 rounded-xl shadow-sm space-y-4">
-        <h2 className="font-semibold text-slate-800">Date Filter</h2>
+      {/* Date Filter */}
+      <div className={cardClass}>
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-xl">📅</span>
+          <h2 className="text-lg font-bold text-[#0B1F3A]">
+            Report Date Filter
+          </h2>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm mb-1 text-slate-600">
+            <label className="block text-sm font-semibold text-slate-600 mb-2">
               From Date
             </label>
             <input
               type="date"
               value={startDate}
+              max={endDate || undefined}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full border rounded-lg p-2"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-sm mb-1 text-slate-600">
+            <label className="block text-sm font-semibold text-slate-600 mb-2">
               To Date
             </label>
             <input
               type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full border rounded-lg p-2"
+              value={endDate === "9999-12-31" ? "" : endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value || "9999-12-31")}
+              className={inputClass}
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 mt-4">
           <button
             onClick={() => {
               setStartDate(today.slice(0, 8) + "01");
               setEndDate(today);
             }}
-            className="border px-3 py-2 rounded-lg text-sm"
+            className={`${buttonClass} border border-[#D4AF37] text-[#0B1F3A]`}
           >
             This Month
           </button>
@@ -325,7 +365,7 @@ export default function ReportsPage() {
               setStartDate(today);
               setEndDate(today);
             }}
-            className="border px-3 py-2 rounded-lg text-sm"
+            className={`${buttonClass} border border-[#D4AF37] text-[#0B1F3A]`}
           >
             Today
           </button>
@@ -335,7 +375,7 @@ export default function ReportsPage() {
               setStartDate("");
               setEndDate("9999-12-31");
             }}
-            className="border px-3 py-2 rounded-lg text-sm"
+            className={`${buttonClass} bg-[#0B1F3A] text-white`}
           >
             All Time
           </button>
@@ -343,74 +383,119 @@ export default function ReportsPage() {
       </div>
 
       {loading ? (
-        <p className="text-slate-500">Loading reports...</p>
+        <div className={`${cardClass} text-center py-12`}>
+          <div className="text-3xl mb-3">⏳</div>
+          <p className="text-slate-500 font-medium">Loading reports...</p>
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-xl shadow-sm">
-              <p className="text-sm text-slate-500">Total Received</p>
-              <h2 className="text-2xl font-bold text-green-600 mt-2">
+          {/* Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="bg-white border-l-4 border-green-500 rounded-2xl shadow-sm p-5">
+              <p className="text-sm font-semibold text-slate-500">
+                Total Received
+              </p>
+              <h2 className="text-2xl font-extrabold text-green-600 mt-3">
                 {money(totalReceived)}
               </h2>
+              <p className="text-xs text-slate-400 mt-2">
+                Total incoming payments
+              </p>
             </div>
 
-            <div className="bg-white p-5 rounded-xl shadow-sm">
-              <p className="text-sm text-slate-500">Total Paid</p>
-              <h2 className="text-2xl font-bold text-red-600 mt-2">
+            <div className="bg-white border-l-4 border-red-500 rounded-2xl shadow-sm p-5">
+              <p className="text-sm font-semibold text-slate-500">
+                Total Paid
+              </p>
+              <h2 className="text-2xl font-extrabold text-red-600 mt-3">
                 {money(totalPaid)}
               </h2>
+              <p className="text-xs text-slate-400 mt-2">
+                Total outgoing payments
+              </p>
             </div>
 
-            <div className="bg-white p-5 rounded-xl shadow-sm">
-              <p className="text-sm text-slate-500">
+            <div className="bg-white border-l-4 border-[#D4AF37] rounded-2xl shadow-sm p-5">
+              <p className="text-sm font-semibold text-slate-500">
                 Net Received / Paid Difference
               </p>
-              <h2 className="text-2xl font-bold text-blue-600 mt-2">
+              <h2 className="text-2xl font-extrabold text-[#0B1F3A] mt-3">
                 {money(netAmount)}
               </h2>
+              <p className="text-xs text-slate-400 mt-2">
+                Received minus paid
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              onClick={downloadPDF}
-              className="bg-red-600 text-white px-5 py-3 rounded-lg"
-            >
-              Download PDF
-            </button>
+          {/* Export Buttons */}
+          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-4`}>
+            <div>
+              <h2 className="font-bold text-[#0B1F3A] text-lg">
+                Download Business Report
+              </h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Apni report PDF ya Excel format mein save karein.
+              </p>
+            </div>
 
-            <button
-              onClick={downloadExcel}
-              className="bg-green-700 text-white px-5 py-3 rounded-lg"
-            >
-              Export Excel
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={downloadPDF}
+                className={`${buttonClass} bg-[#0B1F3A] text-white`}
+              >
+                ↓ Download PDF
+              </button>
+
+              <button
+                onClick={downloadExcel}
+                className={`${buttonClass} bg-[#D4AF37] text-[#0B1F3A]`}
+              >
+                ↓ Export Excel
+              </button>
+            </div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm">
-            <h2 className="text-lg font-bold mb-4">Daily Report</h2>
+          {/* Daily Report */}
+          <div className={cardClass}>
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0B1F3A]">
+                  Daily Report
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Date-wise received aur paid details
+                </p>
+              </div>
+              <span className="text-2xl">📊</span>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-100">
+                <thead className="bg-[#0B1F3A] text-white">
                   <tr>
-                    <th className="p-3">Date</th>
+                    <th className="p-3 rounded-tl-lg">Date</th>
                     <th className="p-3">Received</th>
                     <th className="p-3">Paid</th>
-                    <th className="p-3">Difference</th>
+                    <th className="p-3 rounded-tr-lg">Difference</th>
                   </tr>
                 </thead>
                 <tbody>
                   {dailyReport.map((item) => (
-                    <tr key={item.date} className="border-b">
-                      <td className="p-3">{formatDate(item.date)}</td>
-                      <td className="p-3 text-green-700">
+                    <tr
+                      key={item.date}
+                      className="border-b border-slate-100 hover:bg-slate-50"
+                    >
+                      <td className="p-3 font-medium text-slate-700">
+                        {formatDate(item.date)}
+                      </td>
+                      <td className="p-3 font-semibold text-green-700">
                         {money(item.received)}
                       </td>
-                      <td className="p-3 text-red-600">
+                      <td className="p-3 font-semibold text-red-600">
                         {money(item.paid)}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 font-semibold text-[#0B1F3A]">
                         {money(item.received - item.paid)}
                       </td>
                     </tr>
@@ -418,7 +503,10 @@ export default function ReportsPage() {
 
                   {dailyReport.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="p-4 text-center text-slate-500">
+                      <td
+                        colSpan={4}
+                        className="p-8 text-center text-slate-500"
+                      >
                         No transactions found for this period.
                       </td>
                     </tr>
@@ -428,30 +516,46 @@ export default function ReportsPage() {
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm">
-            <h2 className="text-lg font-bold mb-4">Customer-wise Report</h2>
+          {/* Customer Report */}
+          <div className={cardClass}>
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0B1F3A]">
+                  Customer-wise Report
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Har customer ka payment summary
+                </p>
+              </div>
+              <span className="text-2xl">👥</span>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-100">
+                <thead className="bg-[#0B1F3A] text-white">
                   <tr>
-                    <th className="p-3">Customer</th>
+                    <th className="p-3 rounded-tl-lg">Customer</th>
                     <th className="p-3">Received</th>
                     <th className="p-3">Paid</th>
-                    <th className="p-3">Balance</th>
+                    <th className="p-3 rounded-tr-lg">Balance</th>
                   </tr>
                 </thead>
                 <tbody>
                   {customerReport.map((item) => (
-                    <tr key={item.name} className="border-b">
-                      <td className="p-3 font-medium">{item.name}</td>
-                      <td className="p-3 text-green-700">
+                    <tr
+                      key={item.name}
+                      className="border-b border-slate-100 hover:bg-slate-50"
+                    >
+                      <td className="p-3 font-semibold text-slate-700">
+                        {item.name}
+                      </td>
+                      <td className="p-3 text-green-700 font-medium">
                         {money(item.received)}
                       </td>
-                      <td className="p-3 text-red-600">
+                      <td className="p-3 text-red-600 font-medium">
                         {money(item.paid)}
                       </td>
-                      <td className="p-3 font-semibold">
+                      <td className="p-3 font-bold text-[#0B1F3A]">
                         {money(item.balance)}
                       </td>
                     </tr>
@@ -459,7 +563,10 @@ export default function ReportsPage() {
 
                   {customerReport.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="p-4 text-center text-slate-500">
+                      <td
+                        colSpan={4}
+                        className="p-8 text-center text-slate-500"
+                      >
                         No customer transactions found.
                       </td>
                     </tr>
@@ -469,37 +576,60 @@ export default function ReportsPage() {
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm">
-            <h2 className="text-lg font-bold mb-4">All Transactions</h2>
+          {/* All Transactions */}
+          <div className={cardClass}>
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0B1F3A]">
+                  All Transactions
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Filtered transaction history
+                </p>
+              </div>
+              <span className="text-2xl">📋</span>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-100">
+                <thead className="bg-[#0B1F3A] text-white">
                   <tr>
-                    <th className="p-3">Date</th>
+                    <th className="p-3 rounded-tl-lg">Date</th>
                     <th className="p-3">Customer</th>
                     <th className="p-3">Type</th>
                     <th className="p-3">Amount</th>
-                    <th className="p-3">Description</th>
+                    <th className="p-3 rounded-tr-lg">Description</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredTransactions.map((item) => (
-                    <tr key={item.id} className="border-b">
-                      <td className="p-3">
+                    <tr
+                      key={item.id}
+                      className="border-b border-slate-100 hover:bg-slate-50"
+                    >
+                      <td className="p-3 text-slate-600">
                         {formatDate(item.transaction_date)}
                       </td>
+                      <td className="p-3 font-medium text-slate-700">
+                        {customerName(item.customer_id)}
+                      </td>
                       <td className="p-3">
-                        {customers.find((c) => c.id === item.customer_id)?.name ||
-                          "Unknown"}
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
+                            item.transaction_type === "received"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {item.transaction_type === "received"
+                            ? "Received"
+                            : "Paid"}
+                        </span>
                       </td>
-                      <td className="p-3 capitalize">
-                        {item.transaction_type}
-                      </td>
-                      <td className="p-3 font-medium">
+                      <td className="p-3 font-bold text-[#0B1F3A]">
                         {money(Number(item.amount))}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 text-slate-500">
                         {item.description || "-"}
                       </td>
                     </tr>
@@ -507,7 +637,10 @@ export default function ReportsPage() {
 
                   {filteredTransactions.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-4 text-center text-slate-500">
+                      <td
+                        colSpan={5}
+                        className="p-8 text-center text-slate-500"
+                      >
                         No transactions found.
                       </td>
                     </tr>

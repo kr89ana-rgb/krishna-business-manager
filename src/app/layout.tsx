@@ -16,7 +16,12 @@ const geistMono = Geist({
 
 export const metadata: Metadata = {
   title: "KRISHNA BUSINESS MANAGER",
-  description: "Business Management Software",
+  description: "Premium Business Management Software",
+  icons: {
+    icon: "/favicon.svg",
+    shortcut: "/favicon.svg",
+    apple: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -18,6 +19,12 @@ type Reminder = {
   status: "pending" | "paid" | "cancelled";
   customers?: Customer;
 };
+
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
+
+const cardClass =
+  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6";
 
 export default function RemindersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -88,20 +95,27 @@ export default function RemindersPage() {
     loadData();
   }, []);
 
-  // Daily browser notification
   useEffect(() => {
     if (
       !today ||
       !remindersLoaded ||
       notificationPermission !== "granted"
-    ) {
-      return;
-    }
+    ) return;
 
-    const pending = reminders.filter((r) => r.status === "pending");
-    const overdue = pending.filter((r) => r.due_date < today);
-    const dueToday = pending.filter((r) => r.due_date === today);
-    const alertReminders = [...overdue, ...dueToday];
+    const pendingReminders = reminders.filter(
+      (r) => r.status === "pending"
+    );
+    const overdueReminders = pendingReminders.filter(
+      (r) => r.due_date < today
+    );
+    const dueTodayReminders = pendingReminders.filter(
+      (r) => r.due_date === today
+    );
+
+    const alertReminders = [
+      ...overdueReminders,
+      ...dueTodayReminders,
+    ];
 
     if (alertReminders.length === 0) return;
 
@@ -114,11 +128,14 @@ export default function RemindersPage() {
       0
     );
 
-    const notification = new Notification("KRISHNA BUSINESS MANAGER", {
-      body: `${overdue.length} overdue and ${dueToday.length} due today. Total pending: ₹${totalAmount.toLocaleString("en-IN")}`,
-      icon: "/favicon.ico",
-      tag: "daily-payment-reminder",
-    });
+    const notification = new Notification(
+      "KRISHNA BUSINESS MANAGER",
+      {
+        body: `${overdueReminders.length} overdue and ${dueTodayReminders.length} due today. Total pending: ₹${totalAmount.toLocaleString("en-IN")}`,
+        icon: "/favicon.ico",
+        tag: "daily-payment-reminder",
+      }
+    );
 
     localStorage.setItem(storageKey, "sent");
 
@@ -202,7 +219,10 @@ export default function RemindersPage() {
     setLoading(false);
   }
 
-  async function updateStatus(id: string, status: "paid" | "cancelled") {
+  async function updateStatus(
+    id: string,
+    status: "paid" | "cancelled"
+  ) {
     const { data: auth } = await supabase.auth.getUser();
 
     if (!auth.user) return;
@@ -229,9 +249,11 @@ export default function RemindersPage() {
       return;
     }
 
-    const indianPhone = phone.length === 10 ? "91" + phone : phone;
+    const indianPhone =
+      phone.length === 10 ? "91" + phone : phone;
 
-    const text = `Hello ${reminder.customers?.name || "Customer"}, this is a payment reminder from KRISHNA BUSINESS MANAGER. Pending amount: Rs. ${Number(reminder.amount).toLocaleString("en-IN")}. Due date: ${reminder.due_date}.${reminder.note ? " Note: " + reminder.note : ""} Kindly make the payment. Thank you.`;
+    const text =
+      `Hello ${reminder.customers?.name || "Customer"}, this is a payment reminder from KRISHNA BUSINESS MANAGER. Pending amount: Rs. ${Number(reminder.amount).toLocaleString("en-IN")}. Due date: ${reminder.due_date}.${reminder.note ? " Note: " + reminder.note : ""} Kindly make the payment. Thank you.`;
 
     window.open(
       `https://wa.me/${indianPhone}?text=${encodeURIComponent(text)}`,
@@ -239,10 +261,14 @@ export default function RemindersPage() {
     );
   }
 
-  const pending = reminders.filter((r) => r.status === "pending");
+  const pending = reminders.filter(
+    (r) => r.status === "pending"
+  );
+
   const overdue = today
     ? pending.filter((r) => r.due_date < today)
     : [];
+
   const dueToday = today
     ? pending.filter((r) => r.due_date === today)
     : [];
@@ -253,251 +279,305 @@ export default function RemindersPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">
-          Payment Reminders
-        </h1>
-        <p className="mt-1 text-gray-500">
-          Manage customer pending payments and reminders.
-        </p>
-      </div>
+    <main className="min-h-screen bg-[#f4f6fb] p-4 text-slate-800 md:p-8">
+      <div className="mx-auto max-w-6xl space-y-6">
 
-      {/* Browser Notifications */}
-      <section className="rounded-xl border bg-white p-5 shadow-sm">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-lg font-semibold">
-              🔔 Browser Notifications
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Receive daily alerts for overdue and today's payments.
-            </p>
-            <p className="mt-2 text-sm font-medium">
-              Status:{" "}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#0B1F3A] p-5 text-white shadow-lg md:p-7">
+          <div className="flex items-center gap-4">
+            <img
+              src="/krishna-logo.svg"
+              alt="Krishna Business Manager"
+              className="h-14 w-14 rounded-xl bg-white p-1 object-contain"
+            />
+            <div>
+              <h1 className="text-2xl font-bold md:text-3xl">
+                Payment Reminders
+              </h1>
+              <p className="mt-1 text-sm text-amber-300">
+                KRISHNA BUSINESS MANAGER
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="/"
+            className="rounded-xl border border-amber-400 px-5 py-3 font-semibold text-amber-300 transition hover:bg-amber-400 hover:text-[#0B1F3A]"
+          >
+            ← Back to Dashboard
+          </a>
+        </header>
+
+        {message && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 font-medium text-[#0B1F3A]">
+            {message}
+          </div>
+        )}
+
+        <section className={cardClass}>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-bold text-[#0B1F3A]">
+                🔔 Browser Notifications
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Receive daily alerts for overdue and today's payments.
+              </p>
+              <p className="mt-2 text-sm font-semibold text-[#0B1F3A]">
+                Status:{" "}
+                {notificationPermission === "granted"
+                  ? "Enabled"
+                  : notificationPermission === "denied"
+                    ? "Blocked"
+                    : notificationPermission === "unsupported"
+                      ? "Not supported"
+                      : "Not enabled"}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={enableNotifications}
+              disabled={
+                notificationPermission === "granted" ||
+                notificationPermission === "unsupported"
+              }
+              className="rounded-xl bg-[#0B1F3A] px-5 py-3 font-semibold text-white transition hover:bg-[#16365d] disabled:cursor-not-allowed disabled:opacity-50"
+            >
               {notificationPermission === "granted"
-                ? "Enabled"
-                : notificationPermission === "denied"
-                  ? "Blocked"
-                  : notificationPermission === "unsupported"
-                    ? "Not supported"
-                    : "Not enabled"}
+                ? "Notifications Enabled"
+                : "Enable Notifications"}
+            </button>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-slate-500">
+              Total Pending
             </p>
+            <h2 className="mt-2 text-2xl font-bold text-[#0B1F3A]">
+              ₹{pending.reduce((s, r) => s + Number(r.amount), 0).toLocaleString("en-IN")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {pending.length} reminders
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-red-600">
+              Overdue
+            </p>
+            <h2 className="mt-2 text-2xl font-bold text-red-600">
+              {overdue.length}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Past due date
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-amber-700">
+              Due Today
+            </p>
+            <h2 className="mt-2 text-2xl font-bold text-[#0B1F3A]">
+              {dueToday.length}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Payments due today
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={addReminder}
+          className={cardClass + " space-y-5"}
+        >
+          <div className="border-b border-amber-200 pb-4">
+            <h2 className="text-xl font-bold text-[#0B1F3A]">
+              Add Payment Reminder
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Create a payment follow-up for your customer.
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-[#0B1F3A]">
+                Select Customer *
+              </label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className={inputClass}
+                required
+              >
+                <option value="">Choose customer</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-[#0B1F3A]">
+                Amount (₹) *
+              </label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={inputClass}
+                placeholder="Enter amount"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-[#0B1F3A]">
+                Due Date *
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-[#0B1F3A]">
+                Note (Optional)
+              </label>
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={inputClass}
+                placeholder="Payment details"
+              />
+            </div>
           </div>
 
           <button
-            type="button"
-            onClick={enableNotifications}
-            disabled={
-              notificationPermission === "granted" ||
-              notificationPermission === "unsupported"
-            }
-            className="rounded-lg bg-blue-600 px-5 py-3 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading}
+            className="rounded-xl bg-[#D4AF37] px-6 py-3 font-bold text-[#0B1F3A] shadow-sm transition hover:bg-[#c49b25] disabled:opacity-50"
           >
-            {notificationPermission === "granted"
-              ? "Notifications Enabled"
-              : "Enable Notifications"}
+            {loading ? "Saving..." : "+ Add Reminder"}
           </button>
-        </div>
-      </section>
+        </form>
 
-      {/* Summary */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Total Pending</p>
-          <h2 className="mt-2 text-2xl font-bold">
-            ₹
-            {pending
-              .reduce((s, r) => s + Number(r.amount), 0)
-              .toLocaleString("en-IN")}
-          </h2>
-          <p className="text-xs text-gray-500">{pending.length} reminders</p>
-        </div>
-
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-red-600">Overdue</p>
-          <h2 className="mt-2 text-2xl font-bold text-red-600">
-            {overdue.length}
-          </h2>
-          <p className="text-xs text-gray-500">Past due date</p>
-        </div>
-
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-orange-600">Due Today</p>
-          <h2 className="mt-2 text-2xl font-bold text-orange-600">
-            {dueToday.length}
-          </h2>
-          <p className="text-xs text-gray-500">Payments due today</p>
-        </div>
-      </div>
-
-      {/* Add Reminder */}
-      <form
-        onSubmit={addReminder}
-        className="space-y-4 rounded-xl border bg-white p-5 shadow-sm"
-      >
-        <h2 className="text-xl font-semibold">Add Payment Reminder</h2>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Select Customer *
-            </label>
-            <select
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-              className="w-full rounded-lg border p-3"
-              required
-            >
-              <option value="">Choose customer</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+        <section className={cardClass}>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 pb-4">
+            <div>
+              <h2 className="text-xl font-bold text-[#0B1F3A]">
+                All Reminders
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Manage customer payment follow-ups
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-[#0B1F3A]">
+              {reminders.length} Reminders
+            </span>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Amount (₹) *
-            </label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full rounded-lg border p-3"
-              placeholder="Enter amount"
-              required
-            />
-          </div>
+          {reminders.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-5 text-center text-slate-500">
+              No payment reminders found.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {reminders.map((r) => (
+                <div
+                  key={r.id}
+                  className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-amber-400 hover:shadow-md"
+                >
+                  <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                    <div>
+                      <h3 className="text-lg font-bold text-[#0B1F3A]">
+                        {r.customers?.name || "Customer"}
+                      </h3>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Due Date *
-            </label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="w-full rounded-lg border p-3"
-              required
-            />
-          </div>
+                      <p className="mt-1 text-xl font-bold text-[#0B1F3A]">
+                        ₹{Number(r.amount).toLocaleString("en-IN")}
+                      </p>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Note (Optional)
-            </label>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-lg border p-3"
-              placeholder="Payment details"
-            />
-          </div>
-        </div>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Due: {formatDate(r.due_date)}
+                      </p>
 
-        <button
-          disabled={loading}
-          className="rounded-lg bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Saving..." : "Add Reminder"}
-        </button>
+                      {r.note && (
+                        <p className="mt-1 text-sm text-slate-500">
+                          Note: {r.note}
+                        </p>
+                      )}
 
-        {message && <p className="text-sm text-blue-700">{message}</p>}
-      </form>
-
-      {/* All Reminders */}
-      <section className="rounded-xl border bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">All Reminders</h2>
-
-        {reminders.length === 0 ? (
-          <p className="text-gray-500">No payment reminders found.</p>
-        ) : (
-          <div className="space-y-3">
-            {reminders.map((r) => (
-              <div key={r.id} className="rounded-lg border p-4">
-                <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-                  <div>
-                    <h3 className="font-semibold">
-                      {r.customers?.name || "Customer"}
-                    </h3>
-
-                    <p className="text-lg font-bold">
-                      ₹{Number(r.amount).toLocaleString("en-IN")}
-                    </p>
-
-                    <p className="text-sm text-gray-500">
-                      Due: {formatDate(r.due_date)}
-                    </p>
-
-                    {r.note && (
-                      <p className="text-sm text-gray-500">Note: {r.note}</p>
-                    )}
-
-                    <span
-                      className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
-                        r.status === "paid"
-                          ? "bg-green-100 text-green-700"
+                      <span
+                        className={`mt-3 inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                          r.status === "paid"
+                            ? "bg-green-100 text-green-700"
+                            : r.status === "cancelled"
+                              ? "bg-slate-100 text-slate-600"
+                              : today && r.due_date < today
+                                ? "bg-red-100 text-red-700"
+                                : today && r.due_date === today
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-blue-100 text-blue-700"
+                        }`}
+                      >
+                        {r.status === "paid"
+                          ? "Paid"
                           : r.status === "cancelled"
-                            ? "bg-gray-100 text-gray-600"
-                            : today && r.due_date < today
-                              ? "bg-red-100 text-red-700"
-                              : today && r.due_date === today
-                                ? "bg-orange-100 text-orange-700"
-                                : "bg-blue-100 text-blue-700"
-                      }`}
-                    >
-                      {r.status === "paid"
-                        ? "Paid"
-                        : r.status === "cancelled"
-                          ? "Cancelled"
-                          : !today
-                            ? "Pending"
-                            : r.due_date < today
-                              ? "Overdue"
-                              : r.due_date === today
-                                ? "Due Today"
-                                : "Pending"}
-                    </span>
-                  </div>
-
-                  {r.status === "pending" && (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => sendWhatsApp(r)}
-                        className="rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white"
-                      >
-                        WhatsApp
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => updateStatus(r.id, "paid")}
-                        className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"
-                      >
-                        Mark Paid
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => updateStatus(r.id, "cancelled")}
-                        className="rounded-lg bg-gray-600 px-3 py-2 text-sm font-medium text-white"
-                      >
-                        Cancel
-                      </button>
+                            ? "Cancelled"
+                            : !today
+                              ? "Pending"
+                              : r.due_date < today
+                                ? "Overdue"
+                                : r.due_date === today
+                                  ? "Due Today"
+                                  : "Pending"}
+                      </span>
                     </div>
-                  )}
+
+                    {r.status === "pending" && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => sendWhatsApp(r)}
+                          className="rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
+                        >
+                          WhatsApp
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updateStatus(r.id, "paid")}
+                          className="rounded-xl bg-[#0B1F3A] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#16365d]"
+                        >
+                          Mark Paid
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updateStatus(r.id, "cancelled")}
+                          className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

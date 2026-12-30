@@ -1,0 +1,555 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
+
+type Customer = {
+  id: string;
+  name: string;
+};
+
+type Transaction = {
+  id: string;
+  customer_id: string;
+  transaction_type: "received" | "paid";
+  amount: number;
+  description: string | null;
+  transaction_date: string;
+  created_at: string;
+};
+
+type PaymentReminder = {
+  id: string;
+  amount: number;
+  due_date: string;
+  note: string | null;
+  status: "pending" | "paid" | "cancelled";
+  customers: {
+    name: string;
+  } | null;
+};
+
+export default function Home() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [reminders, setReminders] = useState<PaymentReminder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [today, setToday] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
+
+  const todayString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+    : "";
+
+  const monthString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
+    : "";
+
+  useEffect(() => {
+    async function loadDashboard() {
+      setLoading(true);
+      setError("");
+
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError || !authData.user) {
+        setError("Please login to view your dashboard.");
+        setLoading(false);
+        return;
+      }
+
+      const userId = authData.user.id;
+
+      const [customerResult, transactionResult, reminderResult] =
+        await Promise.all([
+          supabase
+            .from("customers")
+            .select("id, name")
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false }),
+
+          supabase
+            .from("transactions")
+            .select(
+              "id, customer_id, transaction_type, amount, description, transaction_date, created_at"
+            )
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false }),
+
+          supabase
+            .from("payment_reminders")
+            .select("id, amount, due_date, note, status, customers(name)")
+            .eq("user_id", userId)
+            .eq("status", "pending")
+            .order("due_date", { ascending: true }),
+        ]);
+
+      if (customerResult.error) {
+        setError(customerResult.error.message);
+        setLoading(false);
+        return;
+      }
+
+      if (transactionResult.error) {
+        setError(transactionResult.error.message);
+        setLoading(false);
+        return;
+      }
+
+      if (reminderResult.error) {
+        setError(reminderResult.error.message);
+        setLoading(false);
+        return;
+      }
+
+      setCustomers(customerResult.data || []);
+      setTransactions(transactionResult.data || []);
+      setReminders(
+        (reminderResult.data || []) as unknown as PaymentReminder[]
+      );
+
+      setLoading(false);
+    }
+
+    loadDashboard();
+  }, []);
+
+  const totalReceived = transactions
+    .filter((t) => t.transaction_type === "received")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const totalPaid = transactions
+    .filter((t) => t.transaction_type === "paid")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const outstandingBalance = totalReceived - totalPaid;
+
+  const todayTransactions = transactions.filter(
+    (t) => t.transaction_date === todayString
+  );
+
+  const todayReceived = todayTransactions
+    .filter((t) => t.transaction_type === "received")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const todayPaid = todayTransactions
+    .filter((t) => t.transaction_type === "paid")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const monthlyTransactions = transactions.filter((t) =>
+    t.transaction_date.startsWith(monthString)
+  );
+
+  const monthlyReceived = monthlyTransactions
+    .filter((t) => t.transaction_type === "received")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const monthlyPaid = monthlyTransactions
+    .filter((t) => t.transaction_type === "paid")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const customerName = (customerId: string) =>
+    customers.find((c) => c.id === customerId)?.name || "Unknown Customer";
+
+  const money = (amount: number) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+
+  const dateFormat = (date: string) => {
+    const [year, month, day] = date.split("-");
+    return `${day}/${month}/${year}`;
+  };
+
+  const overdueReminders = reminders.filter(
+    (r) => r.due_date < todayString
+  );
+
+  const dueTodayReminders = reminders.filter(
+    (r) => r.due_date === todayString
+  );
+
+  const upcomingReminders = reminders.filter(
+    (r) => r.due_date > todayString
+  );
+
+  const totalPendingAmount = reminders.reduce(
+    (sum, r) => sum + Number(r.amount),
+    0
+  );
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-slate-100 flex items-center justify-center">
+        <p className="text-lg font-semibold text-slate-600">
+          Loading Dashboard...
+        </p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-slate-100 p-8">
+        <div className="max-w-xl mx-auto bg-white rounded-xl p-6 shadow">
+          <h1 className="text-xl font-bold text-red-600">
+            Dashboard Error
+          </h1>
+          <p className="mt-3 text-slate-700">{error}</p>
+          <Link
+            href="/login"
+            className="inline-block mt-5 bg-blue-600 text-white px-5 py-2 rounded-lg"
+          >
+            Go to Login
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-100 text-slate-800">
+      <header className="bg-slate-900 text-white px-6 py-6 shadow-lg">
+        <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold">
+              KRISHNA BUSINESS MANAGER
+            </h1>
+            <p className="text-slate-300 mt-1">
+              Business Overview Dashboard
+            </p>
+          </div>
+
+          <div className="text-sm text-slate-300">
+            {today
+              ? today.toLocaleDateString("en-IN", {
+                  weekday: "long",
+                  day: "2-digit",
+                  month: "long",
+                  year: "numeric",
+                })
+              : ""}
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto p-5 md:p-8">
+
+        {/* MAIN SUMMARY */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <p className="text-sm text-slate-500 font-medium">Total Customers</p>
+            <h2 className="text-3xl font-bold mt-3 text-slate-900">
+              {customers.length}
+            </h2>
+            <p className="text-xs text-slate-400 mt-2">Registered customers</p>
+          </div>
+
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <p className="text-sm text-slate-500 font-medium">Total Received</p>
+            <h2 className="text-2xl font-bold mt-3 text-green-600">
+              {money(totalReceived)}
+            </h2>
+            <p className="text-xs text-slate-400 mt-2">All customer receipts</p>
+          </div>
+
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <p className="text-sm text-slate-500 font-medium">Total Paid</p>
+            <h2 className="text-2xl font-bold mt-3 text-red-600">
+              {money(totalPaid)}
+            </h2>
+            <p className="text-xs text-slate-400 mt-2">All customer payments</p>
+          </div>
+
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <p className="text-sm text-slate-500 font-medium">Outstanding Balance</p>
+            <h2 className="text-2xl font-bold mt-3 text-blue-600">
+              {money(outstandingBalance)}
+            </h2>
+            <p className="text-xs text-slate-400 mt-2">Net ledger balance</p>
+          </div>
+        </div>
+
+        {/* QUICK ACCESS */}
+        <div className="mt-8">
+          <h2 className="text-xl font-bold text-slate-900 mb-4">
+            Quick Access
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Link
+              href="/cashbook"
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl p-5 shadow-sm transition"
+            >
+              <h3 className="text-lg font-bold">Cashbook</h3>
+              <p className="text-sm text-blue-100 mt-1">
+                Manage daily cash entries and balances
+              </p>
+            </Link>
+
+            <Link
+              href="/customers"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl p-5 shadow-sm transition"
+            >
+              <h3 className="text-lg font-bold">Customers</h3>
+              <p className="text-sm text-indigo-100 mt-1">
+                Manage customer accounts and ledgers
+              </p>
+            </Link>
+
+            <Link
+              href="/customers"
+              className="bg-slate-800 hover:bg-slate-900 text-white rounded-xl p-5 shadow-sm transition"
+            >
+              <h3 className="text-lg font-bold">Customer Reports</h3>
+              <p className="text-sm text-slate-300 mt-1">
+                View customer transactions and exports
+              </p>
+            </Link>
+          </div>
+        </div>
+
+        {/* PAYMENT NOTIFICATIONS */}
+        <section className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mt-8">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                🔔 Payment Notifications
+              </h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Customer payment reminders
+              </p>
+            </div>
+
+            <Link
+              href="/reminders"
+              className="text-sm text-blue-600 font-semibold hover:underline"
+            >
+              Manage Reminders →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+            <div className="bg-blue-50 rounded-xl p-4">
+              <p className="text-sm text-slate-600">Total Pending Amount</p>
+              <h3 className="text-2xl font-bold text-blue-700 mt-2">
+                {money(totalPendingAmount)}
+              </h3>
+            </div>
+
+            <div className="bg-red-50 rounded-xl p-4">
+              <p className="text-sm text-red-600">Overdue Reminders</p>
+              <h3 className="text-2xl font-bold text-red-700 mt-2">
+                {overdueReminders.length}
+              </h3>
+            </div>
+
+            <div className="bg-orange-50 rounded-xl p-4">
+              <p className="text-sm text-orange-600">Due Today</p>
+              <h3 className="text-2xl font-bold text-orange-700 mt-2">
+                {dueTodayReminders.length}
+              </h3>
+            </div>
+          </div>
+
+          {reminders.length === 0 ? (
+            <p className="text-center text-slate-500 py-6">
+              No pending payment reminders.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {reminders.slice(0, 5).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 py-3"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-800">
+                      {r.customers?.name || "Customer"}
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      Due: {dateFormat(r.due_date)}
+                    </p>
+                    {r.note && (
+                      <p className="text-xs text-slate-400 mt-1">
+                        {r.note}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="text-right">
+                    <p className="font-bold text-slate-900">
+                      {money(Number(r.amount))}
+                    </p>
+                    <span
+                      className={`text-xs font-semibold ${
+                        r.due_date < todayString
+                          ? "text-red-600"
+                          : r.due_date === todayString
+                          ? "text-orange-600"
+                          : "text-blue-600"
+                      }`}
+                    >
+                      {r.due_date < todayString
+                        ? "OVERDUE"
+                        : r.due_date === todayString
+                        ? "DUE TODAY"
+                        : "UPCOMING"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {upcomingReminders.length > 0 && (
+            <p className="text-xs text-slate-400 mt-3">
+              {upcomingReminders.length} upcoming reminders.
+            </p>
+          )}
+        </section>
+
+        {/* TODAY AND MONTHLY SUMMARY */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
+          <section className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <h2 className="text-lg font-bold text-slate-900 mb-5">
+              Today&apos;s Summary
+            </h2>
+
+            <div className="flex justify-between items-center py-3 border-b border-slate-100">
+              <span className="text-slate-600">Cash Received</span>
+              <span className="font-bold text-green-600">
+                {money(todayReceived)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center py-3 border-b border-slate-100">
+              <span className="text-slate-600">Cash Paid</span>
+              <span className="font-bold text-red-600">
+                {money(todayPaid)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center py-3">
+              <span className="text-slate-600">Today's Transactions</span>
+              <span className="font-bold text-slate-900">
+                {todayTransactions.length}
+              </span>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+            <h2 className="text-lg font-bold text-slate-900 mb-5">
+              This Month&apos;s Summary
+            </h2>
+
+            <div className="flex justify-between items-center py-3 border-b border-slate-100">
+              <span className="text-slate-600">Monthly Received</span>
+              <span className="font-bold text-green-600">
+                {money(monthlyReceived)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center py-3 border-b border-slate-100">
+              <span className="text-slate-600">Monthly Paid</span>
+              <span className="font-bold text-red-600">
+                {money(monthlyPaid)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center py-3">
+              <span className="text-slate-600">Monthly Transactions</span>
+              <span className="font-bold text-slate-900">
+                {monthlyTransactions.length}
+              </span>
+            </div>
+          </section>
+        </div>
+
+        {/* RECENT TRANSACTIONS */}
+        <section className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mt-8">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+            <h2 className="text-lg font-bold text-slate-900">
+              Recent Transactions
+            </h2>
+
+            <Link
+              href="/customers"
+              className="text-sm text-blue-600 font-semibold hover:underline"
+            >
+              View Customers
+            </Link>
+          </div>
+
+          {transactions.length === 0 ? (
+            <p className="text-center text-slate-500 py-8">
+              No transactions found.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="p-3">Date</th>
+                    <th className="p-3">Customer</th>
+                    <th className="p-3">Type</th>
+                    <th className="p-3 text-right">Amount</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {transactions.slice(0, 10).map((transaction) => (
+                    <tr
+                      key={transaction.id}
+                      className="border-b border-slate-100"
+                    >
+                      <td className="p-3 whitespace-nowrap">
+                        {dateFormat(transaction.transaction_date)}
+                      </td>
+
+                      <td className="p-3">
+                        {customerName(transaction.customer_id)}
+                      </td>
+
+                      <td className="p-3">
+                        <span
+                          className={
+                            transaction.transaction_type === "received"
+                              ? "text-green-600 font-semibold"
+                              : "text-red-600 font-semibold"
+                          }
+                        >
+                          {transaction.transaction_type === "received"
+                            ? "Received"
+                            : "Paid"}
+                        </span>
+                      </td>
+
+                      <td className="p-3 text-right font-semibold">
+                        {money(Number(transaction.amount))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <footer className="text-center text-sm text-slate-400 mt-10 pb-5">
+          KRISHNA BUSINESS MANAGER © {today ? today.getFullYear() : ""}
+        </footer>
+      </div>
+    </main>
+  );
+}

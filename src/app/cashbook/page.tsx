@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,11 +7,7 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-type Customer = {
-  id: string;
-  name: string;
-};
-
+type Customer = { id: string; name: string };
 type CashEntry = {
   id: string;
   entry_type: "cash_in" | "cash_out";
@@ -20,7 +17,6 @@ type CashEntry = {
   customer_id: string | null;
   created_at?: string;
 };
-
 type CashSettings = {
   initial_opening_balance: number;
   start_date: string;
@@ -29,10 +25,14 @@ type CashSettings = {
 function todayDate() {
   const d = new Date();
   const offset = d.getTimezoneOffset();
-  return new Date(d.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
+  return new Date(d.getTime() - offset * 60000).toISOString().slice(0, 10);
 }
+
+const inputStyle =
+  "mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-[#C5A04D] focus:ring-2 focus:ring-[#C5A04D]/20";
+
+const cardStyle =
+  "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
@@ -90,7 +90,6 @@ export default function Home() {
         .select("initial_opening_balance, start_date")
         .eq("user_id", userId)
         .maybeSingle(),
-
       supabase
         .from("customers")
         .select("id, name")
@@ -103,7 +102,6 @@ export default function Home() {
       setLoading(false);
       return;
     }
-
     if (customerResult.error) {
       setMessage(customerResult.error.message);
       setLoading(false);
@@ -129,11 +127,8 @@ export default function Home() {
       .order("entry_date", { ascending: true })
       .order("created_at", { ascending: true });
 
-    if (entryError) {
-      setMessage(entryError.message);
-    } else {
-      setEntries((entryData ?? []) as CashEntry[]);
-    }
+    if (entryError) setMessage(entryError.message);
+    else setEntries((entryData ?? []) as CashEntry[]);
 
     setLoading(false);
   }
@@ -144,7 +139,6 @@ export default function Home() {
 
   async function saveInitialBalance() {
     if (!user) return;
-
     const value = Number(initialBalance);
 
     if (initialBalance.trim() === "" || !Number.isFinite(value) || value < 0) {
@@ -161,20 +155,17 @@ export default function Home() {
       start_date: todayDate(),
     });
 
-    if (error) {
-      setMessage(error.message);
-    } else {
+    if (error) setMessage(error.message);
+    else {
       setSelectedDate(todayDate());
       await loadCashbook(user.id);
     }
-
     setSaving(false);
   }
 
   const previousEntries = entries.filter(
     (entry) => entry.entry_date < selectedDate
   );
-
   const todayEntries = entries.filter(
     (entry) => entry.entry_date === selectedDate
   );
@@ -200,13 +191,11 @@ export default function Home() {
     .reduce((total, entry) => total + Number(entry.amount), 0);
 
   const closingBalance = openingBalance + cashIn - cashOut;
-
   const monthStart = `${selectedMonth}-01`;
 
   const monthlyEntries = entries.filter(
     (entry) => entry.entry_date.slice(0, 7) === selectedMonth
   );
-
   const entriesBeforeMonth = entries.filter(
     (entry) => entry.entry_date < monthStart
   );
@@ -252,31 +241,25 @@ export default function Home() {
     }));
 
     const workbook = XLSX.utils.book_new();
-
     XLSX.utils.book_append_sheet(
       workbook,
       XLSX.utils.json_to_sheet(summary),
       "Monthly Summary"
     );
-
     XLSX.utils.book_append_sheet(
       workbook,
       XLSX.utils.json_to_sheet(rows),
       "Transactions"
     );
-
     XLSX.writeFile(workbook, `Krishna-Cashbook-${selectedMonth}.xlsx`);
   }
 
   function downloadPDF() {
     const doc = new jsPDF();
-
     doc.setFontSize(18);
     doc.text("KRISHNA BUSINESS MANAGER", 105, 18, { align: "center" });
-
     doc.setFontSize(14);
     doc.text("KRISHNA AND MOTORS", 105, 28, { align: "center" });
-
     doc.setFontSize(11);
     doc.text(`Monthly Cashbook Report: ${selectedMonth}`, 14, 42);
 
@@ -319,7 +302,6 @@ export default function Home() {
     if (!user) return;
 
     const value = Number(amount);
-
     if (!Number.isFinite(value) || value <= 0 || !description.trim()) {
       setMessage("Please enter a valid amount and description.");
       return;
@@ -338,7 +320,6 @@ export default function Home() {
     };
 
     const wasEditing = Boolean(editingId);
-
     const result = editingId
       ? await supabase
           .from("cashbook_entries")
@@ -347,9 +328,8 @@ export default function Home() {
           .eq("user_id", user.id)
       : await supabase.from("cashbook_entries").insert(record);
 
-    if (result.error) {
-      setMessage(result.error.message);
-    } else {
+    if (result.error) setMessage(result.error.message);
+    else {
       resetEntryForm();
       await loadCashbook(user.id);
       setMessage(
@@ -358,7 +338,6 @@ export default function Home() {
           : "Entry added successfully."
       );
     }
-
     setSaving(false);
   }
 
@@ -383,9 +362,8 @@ export default function Home() {
       .eq("id", id)
       .eq("user_id", user.id);
 
-    if (error) {
-      setMessage(error.message);
-    } else {
+    if (error) setMessage(error.message);
+    else {
       if (editingId === id) resetEntryForm();
       await loadCashbook(user.id);
       setMessage("Entry deleted successfully.");
@@ -398,21 +376,26 @@ export default function Home() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
-        <p className="text-lg font-semibold text-slate-600">Loading...</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#071A38]">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-[#D6B15E] border-t-transparent" />
+          <p className="font-semibold text-white">Loading Cashbook...</p>
+        </div>
       </main>
     );
   }
 
   if (!user) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 p-5">
-        <div className="rounded-xl bg-white p-8 text-center shadow">
-          <h1 className="text-2xl font-bold">KRISHNA BUSINESS MANAGER</h1>
+      <main className="flex min-h-screen items-center justify-center bg-[#071A38] p-5">
+        <div className="w-full max-w-md rounded-2xl border border-[#D6B15E]/30 bg-white p-8 text-center shadow-xl">
+          <h1 className="text-2xl font-extrabold text-[#071A38]">
+            KRISHNA BUSINESS MANAGER
+          </h1>
           <p className="mt-3 text-slate-600">Please login to continue.</p>
           <button
-            onClick={() => window.location.reload()}
-            className="mt-5 rounded-lg bg-blue-600 px-6 py-3 text-white"
+            onClick={() => (window.location.href = "/login")}
+            className="mt-5 rounded-xl bg-[#071A38] px-6 py-3 font-semibold text-[#E7C878]"
           >
             Go to Login
           </button>
@@ -423,17 +406,19 @@ export default function Home() {
 
   if (!settings) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 p-5">
-        <div className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-xl">
-          <h1 className="text-2xl font-bold text-slate-900">
-            KRISHNA BUSINESS MANAGER
+      <main className="flex min-h-screen items-center justify-center bg-[#071A38] p-5">
+        <div className="w-full max-w-lg rounded-2xl border border-[#D6B15E]/30 bg-white p-8 shadow-xl">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#B58A32]">
+            KRISHNA AND MOTORS
+          </p>
+          <h1 className="mt-2 text-2xl font-extrabold text-[#071A38]">
+            Set up your Cashbook
           </h1>
-          <h2 className="mt-6 text-xl font-semibold">Set up your Cashbook</h2>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-3 text-sm text-slate-600">
             Enter the cash balance you currently have. This will be your first
             day's opening balance.
           </p>
-          <label className="mt-6 block text-sm font-semibold">
+          <label className="mt-6 block text-sm font-semibold text-[#071A38]">
             Initial Opening Balance (₹)
           </label>
           <input
@@ -443,19 +428,19 @@ export default function Home() {
             value={initialBalance}
             onChange={(e) => setInitialBalance(e.target.value)}
             placeholder="e.g. 25000"
-            className="mt-2 w-full rounded-lg border border-slate-300 p-3"
+            className={inputStyle}
           />
           {message && <p className="mt-3 text-sm text-red-600">{message}</p>}
           <button
             onClick={saveInitialBalance}
             disabled={saving}
-            className="mt-5 w-full rounded-lg bg-blue-600 p-3 font-semibold text-white disabled:opacity-50"
+            className="mt-5 w-full rounded-xl bg-[#071A38] p-3 font-bold text-[#E7C878] hover:bg-[#102B52] disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save & Open Cashbook"}
           </button>
           <button
             onClick={logout}
-            className="mt-3 w-full rounded-lg border border-slate-300 p-3"
+            className="mt-3 w-full rounded-xl border border-slate-200 p-3 font-semibold text-slate-600"
           >
             Logout
           </button>
@@ -465,45 +450,58 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 p-4 md:p-8">
+    <main className="min-h-screen bg-[#F4F6FA] p-4 text-[#17243A] md:p-8">
       <div className="mx-auto max-w-6xl">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-5 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              KRISHNA BUSINESS MANAGER
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">Cashbook Management</p>
-            <p className="mt-1 text-xs font-semibold text-blue-700">
-              KRISHNA AND MOTORS
-            </p>
+        <header className="relative mb-6 overflow-hidden rounded-2xl bg-[#071A38] p-6 text-white shadow-lg md:p-8">
+          <div className="absolute -right-12 -top-20 h-56 w-56 rounded-full border border-[#D6B15E]/20" />
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#D6B15E]">
+                KRISHNA AND MOTORS
+              </p>
+              <h1 className="text-2xl font-extrabold md:text-3xl">
+                KRISHNA BUSINESS MANAGER
+              </h1>
+              <p className="mt-2 text-sm text-blue-100/70">
+                Cashbook Management
+              </p>
+              <div className="mt-5 h-1 w-20 rounded-full bg-[#D6B15E]" />
+            </div>
+            <button
+              onClick={logout}
+              className="rounded-xl border border-red-300/30 bg-red-500/15 px-5 py-2.5 text-sm font-bold text-red-100 transition hover:bg-red-500/30"
+            >
+              Logout
+            </button>
           </div>
-          <button
-            onClick={logout}
-            className="rounded-lg bg-red-600 px-5 py-2 font-semibold text-white"
-          >
-            Logout
-          </button>
         </header>
 
         {message && (
-          <div className="mb-5 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
-            {message}
-            <button onClick={() => setMessage("")} className="ml-3 font-bold">
+          <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#D6B15E]/40 bg-[#FFF9E9] p-4 text-sm text-[#765819]">
+            <span>{message}</span>
+            <button onClick={() => setMessage("")} className="text-lg font-bold">
               ×
             </button>
           </div>
         )}
 
-        <section className="mb-6 rounded-2xl bg-white p-5 shadow-sm">
+        <section className={`${cardStyle} mb-6`}>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Daily Cashbook</h2>
+              <p className="text-xs font-bold uppercase tracking-widest text-[#B58A32]">
+                Daily records
+              </p>
+              <h2 className="mt-1 text-xl font-extrabold text-[#071A38]">
+                Daily Cashbook
+              </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Select a date to view that day's cash position.
               </p>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-semibold">Date</label>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Select Date
+              </label>
               <input
                 type="date"
                 min={settings.start_date}
@@ -513,51 +511,79 @@ export default function Home() {
                   resetEntryForm();
                   setMessage("");
                 }}
-                className="rounded-lg border border-slate-300 p-2"
+                className={inputStyle}
               />
             </div>
           </div>
         </section>
 
         <section className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Opening Balance</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
-              {money(openingBalance)}
+          {[
+            {
+              title: "Opening Balance",
+              value: money(openingBalance),
+              icon: "₹",
+              color: "text-[#071A38]",
+            },
+            {
+              title: "Cash In",
+              value: money(cashIn),
+              icon: "↙",
+              color: "text-emerald-600",
+            },
+            {
+              title: "Cash Out",
+              value: money(cashOut),
+              icon: "↗",
+              color: "text-red-600",
+            },
+          ].map((item) => (
+            <div key={item.title} className={`${cardStyle} relative overflow-hidden`}>
+              <div className="absolute left-0 right-0 top-0 h-1 bg-[#D6B15E]" />
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">{item.title}</p>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F8F2E4] text-lg font-bold text-[#A77D27]">
+                  {item.icon}
+                </span>
+              </div>
+              <p className={`mt-4 break-words text-2xl font-extrabold ${item.color}`}>
+                {item.value}
+              </p>
+            </div>
+          ))}
+          <div className="relative overflow-hidden rounded-2xl bg-[#071A38] p-5 text-white shadow-md">
+            <div className="absolute right-0 top-0 h-24 w-24 rounded-full border border-[#D6B15E]/30" />
+            <div className="relative flex items-center justify-between">
+              <p className="text-sm font-semibold text-blue-100">Closing Balance</p>
+              <span className="text-xl font-bold text-[#D6B15E]">₹</span>
+            </div>
+            <p className="relative mt-4 break-words text-2xl font-extrabold text-[#F0D58F]">
+              {money(closingBalance)}
             </p>
-          </div>
-          <div className="rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Cash In</p>
-            <p className="mt-2 text-2xl font-bold text-green-600">
-              {money(cashIn)}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Cash Out</p>
-            <p className="mt-2 text-2xl font-bold text-red-600">
-              {money(cashOut)}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-blue-600 p-5 text-white shadow-sm">
-            <p className="text-sm text-blue-100">Closing Balance</p>
-            <p className="mt-2 text-2xl font-bold">{money(closingBalance)}</p>
           </div>
         </section>
 
-        <section className="mb-6 rounded-2xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-bold">
-            {editingId ? "Edit Cash Entry" : "Add Cash Entry"}
-          </h2>
+        <section className={`${cardStyle} mb-6`}>
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#B58A32]">
+              Cash management
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-[#071A38]">
+              {editingId ? "Edit Cash Entry" : "Add Cash Entry"}
+            </h2>
+          </div>
 
           <form onSubmit={saveEntry} className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-sm font-semibold">Entry Type</label>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Entry Type
+              </label>
               <select
                 value={entryType}
                 onChange={(e) =>
                   setEntryType(e.target.value as "cash_in" | "cash_out")
                 }
-                className="w-full rounded-lg border border-slate-300 p-3"
+                className={inputStyle}
               >
                 <option value="cash_in">Cash In (Received)</option>
                 <option value="cash_out">Cash Out (Paid)</option>
@@ -565,7 +591,9 @@ export default function Home() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-semibold">Amount (₹)</label>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Amount (₹)
+              </label>
               <input
                 type="number"
                 min="0.01"
@@ -574,18 +602,18 @@ export default function Home() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="Enter amount"
-                className="w-full rounded-lg border border-slate-300 p-3"
+                className={inputStyle}
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-semibold">
+              <label className="block text-sm font-semibold text-[#071A38]">
                 Select Customer (Optional)
               </label>
               <select
                 value={selectedCustomerId}
                 onChange={(e) => setSelectedCustomerId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-3"
+                className={inputStyle}
               >
                 <option value="">General Entry — No Customer</option>
                 {customers.map((customer) => (
@@ -600,14 +628,16 @@ export default function Home() {
             </div>
 
             <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-semibold">Description</label>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Description
+              </label>
               <input
                 type="text"
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g. Cash received from customer"
-                className="w-full rounded-lg border border-slate-300 p-3"
+                className={inputStyle}
               />
             </div>
 
@@ -615,7 +645,7 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white disabled:opacity-50"
+                className="rounded-xl bg-[#071A38] px-6 py-3 font-bold text-[#F0D58F] shadow-sm transition hover:bg-[#102B52] disabled:opacity-50"
               >
                 {saving
                   ? "Saving..."
@@ -623,12 +653,11 @@ export default function Home() {
                     ? "Update Entry"
                     : "Save Entry"}
               </button>
-
               {editingId && (
                 <button
                   type="button"
                   onClick={resetEntryForm}
-                  className="rounded-lg border border-slate-300 px-6 py-3"
+                  className="rounded-xl border border-slate-300 px-6 py-3 font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel Edit
                 </button>
@@ -637,58 +666,70 @@ export default function Home() {
           </form>
         </section>
 
-        <section className="rounded-2xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-bold">Cashbook Entries</h2>
+        <section className={`${cardStyle} mb-6`}>
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#B58A32]">
+              Daily record
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-[#071A38]">
+              Cashbook Entries
+            </h2>
+          </div>
 
           {todayEntries.length === 0 ? (
-            <p className="rounded-lg bg-slate-50 p-6 text-center text-slate-500">
+            <p className="rounded-xl bg-slate-50 p-8 text-center text-slate-500">
               No entries found for this date.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
               <table className="w-full min-w-[750px] text-left text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-50 text-slate-600">
-                    <th className="p-3">Description</th>
-                    <th className="p-3">Customer</th>
-                    <th className="p-3">Type</th>
-                    <th className="p-3">Amount</th>
-                    <th className="p-3">Actions</th>
+                <thead className="bg-[#071A38] text-white">
+                  <tr>
+                    <th className="p-4">Description</th>
+                    <th className="p-4">Customer</th>
+                    <th className="p-4">Type</th>
+                    <th className="p-4">Amount</th>
+                    <th className="p-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {todayEntries.map((entry) => (
-                    <tr key={entry.id} className="border-b last:border-0">
-                      <td className="p-3 font-medium">{entry.description}</td>
-                      <td className="p-3">
+                    <tr
+                      key={entry.id}
+                      className="border-b border-slate-100 transition hover:bg-[#FFFCF5]"
+                    >
+                      <td className="p-4 font-semibold text-[#071A38]">
+                        {entry.description}
+                      </td>
+                      <td className="p-4">
                         {customers.find((c) => c.id === entry.customer_id)?.name ||
                           "General"}
                       </td>
-                      <td className="p-3">
+                      <td className="p-4">
                         <span
-                          className={
+                          className={`rounded-full px-3 py-1 text-xs font-bold ${
                             entry.entry_type === "cash_in"
-                              ? "font-semibold text-green-600"
-                              : "font-semibold text-red-600"
-                          }
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-red-50 text-red-700"
+                          }`}
                         >
                           {entry.entry_type === "cash_in" ? "Cash In" : "Cash Out"}
                         </span>
                       </td>
-                      <td className="p-3 font-semibold">
+                      <td className="p-4 font-bold text-[#071A38]">
                         {money(Number(entry.amount))}
                       </td>
-                      <td className="p-3">
+                      <td className="p-4">
                         <div className="flex gap-2">
                           <button
                             onClick={() => editEntry(entry)}
-                            className="rounded bg-amber-100 px-3 py-1 font-medium text-amber-800"
+                            className="rounded-lg bg-[#FFF4D8] px-3 py-2 text-xs font-bold text-[#8B671E] hover:bg-[#F8E8BB]"
                           >
                             Edit
                           </button>
                           <button
                             onClick={() => deleteEntry(entry.id)}
-                            className="rounded bg-red-100 px-3 py-1 font-medium text-red-700"
+                            className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
                           >
                             Delete
                           </button>
@@ -702,69 +743,90 @@ export default function Home() {
           )}
         </section>
 
-        <section className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+        <section className={cardStyle}>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#B58A32]">
+                Business statement
+              </p>
+              <h2 className="mt-1 text-xl font-extrabold text-[#071A38]">
                 Monthly Cashbook Report
               </h2>
               <p className="mt-1 text-sm text-slate-500">KRISHNA AND MOTORS</p>
             </div>
-            <input
-              type="month"
-              min={settings.start_date.slice(0, 7)}
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="rounded-lg border border-slate-300 p-2"
-            />
+            <div>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Select Month
+              </label>
+              <input
+                type="month"
+                min={settings.start_date.slice(0, 7)}
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className={inputStyle}
+              />
+            </div>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg bg-slate-50 p-4">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
               <p className="text-sm text-slate-500">Opening Balance</p>
-              <p className="mt-2 text-xl font-bold">{money(monthlyOpening)}</p>
+              <p className="mt-2 text-xl font-extrabold text-[#071A38]">
+                {money(monthlyOpening)}
+              </p>
             </div>
-            <div className="rounded-lg bg-green-50 p-4">
-              <p className="text-sm text-green-700">Total Cash In</p>
-              <p className="mt-2 text-xl font-bold text-green-700">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
+              <p className="text-sm text-emerald-700">Total Cash In</p>
+              <p className="mt-2 text-xl font-extrabold text-emerald-700">
                 {money(monthlyCashIn)}
               </p>
             </div>
-            <div className="rounded-lg bg-red-50 p-4">
+            <div className="rounded-xl border border-red-100 bg-red-50 p-4">
               <p className="text-sm text-red-700">Total Cash Out</p>
-              <p className="mt-2 text-xl font-bold text-red-700">
+              <p className="mt-2 text-xl font-extrabold text-red-700">
                 {money(monthlyCashOut)}
               </p>
             </div>
-            <div className="rounded-lg bg-blue-600 p-4 text-white">
+            <div className="rounded-xl bg-[#071A38] p-4 text-white">
               <p className="text-sm text-blue-100">Closing Balance</p>
-              <p className="mt-2 text-xl font-bold">{money(monthlyClosing)}</p>
+              <p className="mt-2 text-xl font-extrabold text-[#F0D58F]">
+                {money(monthlyClosing)}
+              </p>
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-slate-500">
-            Total transactions: {monthlyEntries.length}
+          <p className="mt-5 text-sm text-slate-500">
+            Total transactions:{" "}
+            <span className="font-bold text-[#071A38]">
+              {monthlyEntries.length}
+            </span>
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={downloadPDF}
-              className="rounded-lg bg-red-600 px-5 py-3 font-semibold text-white"
+              className="rounded-xl bg-[#071A38] px-5 py-3 font-bold text-[#F0D58F] transition hover:bg-[#102B52]"
             >
               Download PDF
             </button>
             <button
               onClick={downloadExcel}
-              className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white"
+              className="rounded-xl border border-[#C5A04D] bg-[#FFF9E9] px-5 py-3 font-bold text-[#8B671E] transition hover:bg-[#F8E8BB]"
             >
               Export Excel
             </button>
           </div>
         </section>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
-          Signed in as {user.email} · Your cashbook is stored securely in your account.
-        </p>
+        <footer className="pb-5 pt-8 text-center text-xs text-slate-400">
+          <span className="text-[#B58A32]">✦</span>{" "}
+          KRISHNA BUSINESS MANAGER © {new Date().getFullYear()}{" "}
+          <span className="text-[#B58A32]">✦</span>
+          <p className="mt-1">
+            Signed in as {user.email} · Your cashbook is stored securely in your
+            account.
+          </p>
+        </footer>
       </div>
     </main>
   );
