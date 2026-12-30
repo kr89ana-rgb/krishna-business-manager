@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,12 +6,18 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+type Customer = {
+  id: string;
+  name: string;
+};
+
 type CashEntry = {
   id: string;
   entry_type: "cash_in" | "cash_out";
   amount: number;
   description: string;
   entry_date: string;
+  customer_id: string | null;
   created_at?: string;
 };
 
@@ -33,6 +38,7 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<CashEntry[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [settings, setSettings] = useState<CashSettings | null>(null);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
@@ -40,6 +46,7 @@ export default function Home() {
   const [entryType, setEntryType] = useState<"cash_in" | "cash_out">("cash_in");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -77,32 +84,48 @@ export default function Home() {
     setLoading(true);
     setMessage("");
 
-    const { data: settingData, error: settingError } = await supabase
-      .from("cashbook_settings")
-      .select("initial_opening_balance, start_date")
-      .eq("user_id", userId)
-      .maybeSingle();
+    const [settingResult, customerResult] = await Promise.all([
+      supabase
+        .from("cashbook_settings")
+        .select("initial_opening_balance, start_date")
+        .eq("user_id", userId)
+        .maybeSingle(),
 
-    if (settingError) {
-      setMessage(settingError.message);
+      supabase
+        .from("customers")
+        .select("id, name")
+        .eq("user_id", userId)
+        .order("name"),
+    ]);
+
+    if (settingResult.error) {
+      setMessage(settingResult.error.message);
       setLoading(false);
       return;
     }
 
-    if (!settingData) {
+    if (customerResult.error) {
+      setMessage(customerResult.error.message);
+      setLoading(false);
+      return;
+    }
+
+    setCustomers(customerResult.data || []);
+
+    if (!settingResult.data) {
       setSettings(null);
       setEntries([]);
       setLoading(false);
       return;
     }
 
-    setSettings(settingData);
+    setSettings(settingResult.data);
 
     const { data: entryData, error: entryError } = await supabase
       .from("cashbook_entries")
       .select("*")
       .eq("user_id", userId)
-      .gte("entry_date", settingData.start_date)
+      .gte("entry_date", settingResult.data.start_date)
       .order("entry_date", { ascending: true })
       .order("created_at", { ascending: true });
 
@@ -123,6 +146,7 @@ export default function Home() {
     if (!user) return;
 
     const value = Number(initialBalance);
+
     if (initialBalance.trim() === "" || !Number.isFinite(value) || value < 0) {
       setMessage("Please enter a valid opening balance.");
       return;
@@ -177,7 +201,6 @@ export default function Home() {
 
   const closingBalance = openingBalance + cashIn - cashOut;
 
-  // MONTHLY REPORT
   const monthStart = `${selectedMonth}-01`;
 
   const monthlyEntries = entries.filter(
@@ -207,8 +230,7 @@ export default function Home() {
     .filter((entry) => entry.entry_type === "cash_out")
     .reduce((total, entry) => total + Number(entry.amount), 0);
 
-  const monthlyClosing =
-    monthlyOpening + monthlyCashIn - monthlyCashOut;
+  const monthlyClosing = monthlyOpening + monthlyCashIn - monthlyCashOut;
 
   function downloadExcel() {
     const summary = [
@@ -223,6 +245,8 @@ export default function Home() {
     const rows = monthlyEntries.map((entry) => ({
       Date: entry.entry_date,
       Description: entry.description,
+      Customer:
+        customers.find((c) => c.id === entry.customer_id)?.name || "General",
       Type: entry.entry_type === "cash_in" ? "Cash In" : "Cash Out",
       Amount: Number(entry.amount),
     }));
@@ -241,24 +265,17 @@ export default function Home() {
       "Transactions"
     );
 
-    XLSX.writeFile(
-      workbook,
-      `Krishna-Cashbook-${selectedMonth}.xlsx`
-    );
+    XLSX.writeFile(workbook, `Krishna-Cashbook-${selectedMonth}.xlsx`);
   }
 
   function downloadPDF() {
     const doc = new jsPDF();
 
     doc.setFontSize(18);
-    doc.text("KRISHNA BUSINESS MANAGER", 105, 18, {
-      align: "center",
-    });
+    doc.text("KRISHNA BUSINESS MANAGER", 105, 18, { align: "center" });
 
     doc.setFontSize(14);
-    doc.text("KRISHNA AND MOTORS", 105, 28, {
-      align: "center",
-    });
+    doc.text("KRISHNA AND MOTORS", 105, 28, { align: "center" });
 
     doc.setFontSize(11);
     doc.text(`Monthly Cashbook Report: ${selectedMonth}`, 14, 42);
@@ -276,10 +293,11 @@ export default function Home() {
 
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 10,
-      head: [["Date", "Description", "Type", "Amount"]],
+      head: [["Date", "Description", "Customer", "Type", "Amount"]],
       body: monthlyEntries.map((entry) => [
         entry.entry_date,
         entry.description,
+        customers.find((c) => c.id === entry.customer_id)?.name || "General",
         entry.entry_type === "cash_in" ? "Cash In" : "Cash Out",
         money(Number(entry.amount)),
       ]),
@@ -292,6 +310,7 @@ export default function Home() {
     setAmount("");
     setDescription("");
     setEntryType("cash_in");
+    setSelectedCustomerId("");
     setEditingId(null);
   }
 
@@ -315,6 +334,7 @@ export default function Home() {
       amount: value,
       description: description.trim(),
       entry_date: selectedDate,
+      customer_id: selectedCustomerId || null,
     };
 
     const wasEditing = Boolean(editingId);
@@ -347,6 +367,7 @@ export default function Home() {
     setEntryType(entry.entry_type);
     setAmount(String(entry.amount));
     setDescription(entry.description);
+    setSelectedCustomerId(entry.customer_id || "");
     setMessage("Edit the entry and click Update Entry.");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -451,9 +472,7 @@ export default function Home() {
             <h1 className="text-2xl font-bold text-slate-900">
               KRISHNA BUSINESS MANAGER
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Cashbook Management
-            </p>
+            <p className="mt-1 text-sm text-slate-500">Cashbook Management</p>
             <p className="mt-1 text-xs font-semibold text-blue-700">
               KRISHNA AND MOTORS
             </p>
@@ -469,10 +488,7 @@ export default function Home() {
         {message && (
           <div className="mb-5 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
             {message}
-            <button
-              onClick={() => setMessage("")}
-              className="ml-3 font-bold"
-            >
+            <button onClick={() => setMessage("")} className="ml-3 font-bold">
               ×
             </button>
           </div>
@@ -481,17 +497,13 @@ export default function Home() {
         <section className="mb-6 rounded-2xl bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">
-                Daily Cashbook
-              </h2>
+              <h2 className="text-xl font-bold text-slate-900">Daily Cashbook</h2>
               <p className="mt-1 text-sm text-slate-500">
                 Select a date to view that day's cash position.
               </p>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-semibold">
-                Date
-              </label>
+              <label className="mb-1 block text-sm font-semibold">Date</label>
               <input
                 type="date"
                 min={settings.start_date}
@@ -514,26 +526,21 @@ export default function Home() {
               {money(openingBalance)}
             </p>
           </div>
-
           <div className="rounded-2xl bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Cash In</p>
             <p className="mt-2 text-2xl font-bold text-green-600">
               {money(cashIn)}
             </p>
           </div>
-
           <div className="rounded-2xl bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Cash Out</p>
             <p className="mt-2 text-2xl font-bold text-red-600">
               {money(cashOut)}
             </p>
           </div>
-
           <div className="rounded-2xl bg-blue-600 p-5 text-white shadow-sm">
             <p className="text-sm text-blue-100">Closing Balance</p>
-            <p className="mt-2 text-2xl font-bold">
-              {money(closingBalance)}
-            </p>
+            <p className="mt-2 text-2xl font-bold">{money(closingBalance)}</p>
           </div>
         </section>
 
@@ -544,9 +551,7 @@ export default function Home() {
 
           <form onSubmit={saveEntry} className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-sm font-semibold">
-                Entry Type
-              </label>
+              <label className="mb-1 block text-sm font-semibold">Entry Type</label>
               <select
                 value={entryType}
                 onChange={(e) =>
@@ -560,9 +565,7 @@ export default function Home() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-semibold">
-                Amount (₹)
-              </label>
+              <label className="mb-1 block text-sm font-semibold">Amount (₹)</label>
               <input
                 type="number"
                 min="0.01"
@@ -577,8 +580,27 @@ export default function Home() {
 
             <div className="md:col-span-2">
               <label className="mb-1 block text-sm font-semibold">
-                Description
+                Select Customer (Optional)
               </label>
+              <select
+                value={selectedCustomerId}
+                onChange={(e) => setSelectedCustomerId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-3"
+              >
+                <option value="">General Entry — No Customer</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Select a customer to link this payment to their ledger.
+              </p>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-sm font-semibold">Description</label>
               <input
                 type="text"
                 required
@@ -624,10 +646,11 @@ export default function Home() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[650px] text-left text-sm">
+              <table className="w-full min-w-[750px] text-left text-sm">
                 <thead>
                   <tr className="border-b bg-slate-50 text-slate-600">
                     <th className="p-3">Description</th>
+                    <th className="p-3">Customer</th>
                     <th className="p-3">Type</th>
                     <th className="p-3">Amount</th>
                     <th className="p-3">Actions</th>
@@ -636,8 +659,10 @@ export default function Home() {
                 <tbody>
                   {todayEntries.map((entry) => (
                     <tr key={entry.id} className="border-b last:border-0">
-                      <td className="p-3 font-medium">
-                        {entry.description}
+                      <td className="p-3 font-medium">{entry.description}</td>
+                      <td className="p-3">
+                        {customers.find((c) => c.id === entry.customer_id)?.name ||
+                          "General"}
                       </td>
                       <td className="p-3">
                         <span
@@ -647,9 +672,7 @@ export default function Home() {
                               : "font-semibold text-red-600"
                           }
                         >
-                          {entry.entry_type === "cash_in"
-                            ? "Cash In"
-                            : "Cash Out"}
+                          {entry.entry_type === "cash_in" ? "Cash In" : "Cash Out"}
                         </span>
                       </td>
                       <td className="p-3 font-semibold">
@@ -679,18 +702,14 @@ export default function Home() {
           )}
         </section>
 
-        {/* MONTHLY REPORT */}
         <section className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-bold text-slate-900">
                 Monthly Cashbook Report
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                KRISHNA AND MOTORS
-              </p>
+              <p className="mt-1 text-sm text-slate-500">KRISHNA AND MOTORS</p>
             </div>
-
             <input
               type="month"
               min={settings.start_date.slice(0, 7)}
@@ -703,30 +722,23 @@ export default function Home() {
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg bg-slate-50 p-4">
               <p className="text-sm text-slate-500">Opening Balance</p>
-              <p className="mt-2 text-xl font-bold">
-                {money(monthlyOpening)}
-              </p>
+              <p className="mt-2 text-xl font-bold">{money(monthlyOpening)}</p>
             </div>
-
             <div className="rounded-lg bg-green-50 p-4">
               <p className="text-sm text-green-700">Total Cash In</p>
               <p className="mt-2 text-xl font-bold text-green-700">
                 {money(monthlyCashIn)}
               </p>
             </div>
-
             <div className="rounded-lg bg-red-50 p-4">
               <p className="text-sm text-red-700">Total Cash Out</p>
               <p className="mt-2 text-xl font-bold text-red-700">
                 {money(monthlyCashOut)}
               </p>
             </div>
-
             <div className="rounded-lg bg-blue-600 p-4 text-white">
               <p className="text-sm text-blue-100">Closing Balance</p>
-              <p className="mt-2 text-xl font-bold">
-                {money(monthlyClosing)}
-              </p>
+              <p className="mt-2 text-xl font-bold">{money(monthlyClosing)}</p>
             </div>
           </div>
 
@@ -741,7 +753,6 @@ export default function Home() {
             >
               Download PDF
             </button>
-
             <button
               onClick={downloadExcel}
               className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white"

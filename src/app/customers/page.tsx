@@ -25,6 +25,16 @@ type Transaction = {
   transaction_date: string;
 };
 
+type CashbookEntry = {
+  id: string;
+  user_id: string;
+  customer_id: string | null;
+  entry_type: "cash_in" | "cash_out";
+  amount: number;
+  description: string | null;
+  entry_date: string;
+};
+
 export default function CustomersPage() {
   const [userId, setUserId] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -48,35 +58,42 @@ export default function CustomersPage() {
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
-
   const [transactionDate, setTransactionDate] = useState("");
 
-useEffect(() => {
-  setTransactionDate(new Date().toISOString().split("T")[0]);
-}, []);
-
-useEffect(() => {
-  setTransactionDate(new Date().toISOString().split("T")[0]);
-}, []);
+  useEffect(() => {
+    setTransactionDate(new Date().toISOString().split("T")[0]);
+  }, []);
 
   async function loadData(uid?: string) {
     const id = uid || userId;
     if (!id) return;
 
-    const [customerResult, transactionResult] =
-      await Promise.all([
-        supabase
-          .from("customers")
-          .select("*")
-          .eq("user_id", id)
-          .order("name"),
+    const [
+      customerResult,
+      transactionResult,
+      cashbookResult,
+    ] = await Promise.all([
+      supabase
+        .from("customers")
+        .select("*")
+        .eq("user_id", id)
+        .order("name"),
 
-        supabase
-          .from("transactions")
-          .select("*")
-          .eq("user_id", id)
-          .order("transaction_date", { ascending: false }),
-      ]);
+      supabase
+        .from("transactions")
+        .select("*")
+        .eq("user_id", id)
+        .order("transaction_date", { ascending: false }),
+
+      supabase
+        .from("cashbook_entries")
+        .select(
+          "id, user_id, customer_id, entry_type, amount, description, entry_date"
+        )
+        .eq("user_id", id)
+        .not("customer_id", "is", null)
+        .order("entry_date", { ascending: false }),
+    ]);
 
     if (customerResult.error) {
       setMessage(customerResult.error.message);
@@ -88,10 +105,41 @@ useEffect(() => {
       return;
     }
 
-    const list = customerResult.data || [];
+    if (cashbookResult.error) {
+      setMessage(cashbookResult.error.message);
+      return;
+    }
+
+    const cashbookTransactions: Transaction[] = (
+      (cashbookResult.data || []) as CashbookEntry[]
+    )
+      .filter((entry) => entry.customer_id)
+      .map((entry) => ({
+        id: `cashbook-${entry.id}`,
+        user_id: entry.user_id,
+        customer_id: entry.customer_id as string,
+        transaction_type:
+          entry.entry_type === "cash_in" ? "received" : "paid",
+        amount: Number(entry.amount),
+        payment_mode: "Cashbook",
+        description: entry.description,
+        transaction_date: entry.entry_date,
+      }));
+
+    const manualTransactions =
+      (transactionResult.data || []) as Transaction[];
+
+    const allTransactions = [
+      ...manualTransactions,
+      ...cashbookTransactions,
+    ].sort((a, b) =>
+      b.transaction_date.localeCompare(a.transaction_date)
+    );
+
+    const list = (customerResult.data || []) as Customer[];
 
     setCustomers(list);
-    setTransactions(transactionResult.data || []);
+    setTransactions(allTransactions);
 
     if (selectedCustomer) {
       const updated = list.find(
@@ -367,7 +415,9 @@ useEffect(() => {
     doc.save(
       selectedCustomer.name.replace(/\s+/g, "_") + "_Ledger.pdf"
     );
-  }  if (loading) {
+  }
+
+  if (loading) {
     return (
       <main className="min-h-screen flex items-center justify-center">
         Loading Customer Management...
@@ -378,7 +428,6 @@ useEffect(() => {
   return (
     <main className="min-h-screen bg-gray-100 p-4 md:p-8 text-gray-800">
       <div className="max-w-7xl mx-auto">
-
         <header className="flex flex-wrap justify-between items-center gap-3 mb-6">
           <div>
             <h1 className="text-3xl font-bold">
@@ -404,7 +453,6 @@ useEffect(() => {
         )}
 
         <div className="grid md:grid-cols-2 gap-5 mb-6">
-
           <section className="bg-white p-5 rounded-xl shadow">
             <h2 className="text-xl font-bold mb-4">
               {editingId ? "Edit Customer" : "Add New Customer"}
@@ -439,7 +487,11 @@ useEffect(() => {
                   disabled={saving}
                   className="bg-blue-600 text-white px-5 py-3 rounded-lg"
                 >
-                  {saving ? "Saving..." : editingId ? "Update Customer" : "Save Customer"}
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                      ? "Update Customer"
+                      : "Save Customer"}
                 </button>
 
                 {editingId && (
@@ -462,20 +514,30 @@ useEffect(() => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-blue-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Total Customers</p>
-                <p className="text-2xl font-bold">{customers.length}</p>
+                <p className="text-sm text-gray-500">
+                  Total Customers
+                </p>
+                <p className="text-2xl font-bold">
+                  {customers.length}
+                </p>
               </div>
 
               <div className="bg-green-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Transactions</p>
-                <p className="text-2xl font-bold">{transactions.length}</p>
+                <p className="text-sm text-gray-500">
+                  Transactions
+                </p>
+                <p className="text-2xl font-bold">
+                  {transactions.length}
+                </p>
               </div>
             </div>
           </section>
         </div>
 
         <section className="bg-white p-5 rounded-xl shadow mb-6">
-          <h2 className="text-xl font-bold mb-4">Customer List</h2>
+          <h2 className="text-xl font-bold mb-4">
+            Customer List
+          </h2>
 
           <input
             className="w-full border p-3 rounded-lg mb-4"
@@ -525,7 +587,8 @@ useEffect(() => {
                         </p>
 
                         <p className="mt-2 font-semibold">
-                          Balance: ₹{(received - paid).toFixed(2)}
+                          Balance: ₹
+                          {(received - paid).toFixed(2)}
                         </p>
                       </div>
 
@@ -582,21 +645,27 @@ useEffect(() => {
 
               <div className="grid sm:grid-cols-3 gap-3 mb-5">
                 <div className="bg-green-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">Total Received</p>
+                  <p className="text-sm text-gray-500">
+                    Total Received
+                  </p>
                   <p className="text-xl font-bold text-green-700">
                     ₹{totalReceived.toFixed(2)}
                   </p>
                 </div>
 
                 <div className="bg-red-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">Total Paid</p>
+                  <p className="text-sm text-gray-500">
+                    Total Paid
+                  </p>
                   <p className="text-xl font-bold text-red-700">
                     ₹{totalPaid.toFixed(2)}
                   </p>
                 </div>
 
                 <div className="bg-blue-50 p-4 rounded-lg">
-                  <p className="text-sm text-gray-500">Net Balance</p>
+                  <p className="text-sm text-gray-500">
+                    Net Balance
+                  </p>
                   <p className="text-xl font-bold text-blue-700">
                     ₹{balance.toFixed(2)}
                   </p>
@@ -634,8 +703,12 @@ useEffect(() => {
                     setType(e.target.value as "received" | "paid")
                   }
                 >
-                  <option value="received">Money Received (Jama)</option>
-                  <option value="paid">Money Paid (Bhugtan)</option>
+                  <option value="received">
+                    Money Received (Jama)
+                  </option>
+                  <option value="paid">
+                    Money Paid (Bhugtan)
+                  </option>
                 </select>
 
                 <input
@@ -710,16 +783,24 @@ useEffect(() => {
                     <tbody>
                       {customerTransactions.map((t) => (
                         <tr key={t.id} className="border-b">
-                          <td className="p-3">{t.transaction_date}</td>
+                          <td className="p-3">
+                            {t.transaction_date}
+                          </td>
+
                           <td className="p-3">
                             {t.transaction_type === "received"
                               ? "Received"
                               : "Paid"}
                           </td>
+
                           <td className="p-3">
                             {t.description || "-"}
                           </td>
-                          <td className="p-3">{t.payment_mode}</td>
+
+                          <td className="p-3">
+                            {t.payment_mode}
+                          </td>
+
                           <td className="p-3 text-right font-semibold">
                             ₹{Number(t.amount).toFixed(2)}
                           </td>
