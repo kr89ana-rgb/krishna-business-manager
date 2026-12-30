@@ -38,19 +38,19 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const today = new Date();
+  const [today, setToday] = useState<Date | null>(null);
 
-  const todayString =
-    today.getFullYear() +
-    "-" +
-    String(today.getMonth() + 1).padStart(2, "0") +
-    "-" +
-    String(today.getDate()).padStart(2, "0");
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
 
-  const monthString =
-    today.getFullYear() +
-    "-" +
-    String(today.getMonth() + 1).padStart(2, "0");
+  const todayString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+    : "";
+
+  const monthString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
+    : "";
 
   useEffect(() => {
     async function loadDashboard() {
@@ -166,8 +166,10 @@ export default function Home() {
       maximumFractionDigits: 0,
     }).format(amount);
 
-  const dateFormat = (date: string) =>
-    new Date(date + "T00:00:00").toLocaleDateString("en-IN");
+  const dateFormat = (date: string) => {
+    const [year, month, day] = date.split("-");
+    return `${day}/${month}/${year}`;
+  };
 
   const overdueReminders = reminders.filter(
     (r) => r.due_date < todayString
@@ -229,12 +231,14 @@ export default function Home() {
           </div>
 
           <div className="text-sm text-slate-300">
-            {today.toLocaleDateString("en-IN", {
-              weekday: "long",
-              day: "2-digit",
-              month: "long",
-              year: "numeric",
-            })}
+            {today
+              ? today.toLocaleDateString("en-IN", {
+                  weekday: "long",
+                  day: "2-digit",
+                  month: "long",
+                  year: "numeric",
+                })
+              : ""}
           </div>
         </div>
       </header>
@@ -543,11 +547,9 @@ export default function Home() {
         </section>
 
         <footer className="text-center text-sm text-slate-400 mt-10 pb-5">
-          KRISHNA BUSINESS MANAGER © {today.getFullYear()}
+          KRISHNA BUSINESS MANAGER © {today ? today.getFullYear() : ""}
         </footer>
       </div>
     </main>
   );
 }
-
-

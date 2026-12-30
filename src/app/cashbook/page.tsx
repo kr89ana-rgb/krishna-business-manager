@@ -34,8 +34,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<CashEntry[]>([]);
   const [settings, setSettings] = useState<CashSettings | null>(null);
-  const [selectedDate, setSelectedDate] = useState(todayDate());
-  const [selectedMonth, setSelectedMonth] = useState(todayDate().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedMonth, setSelectedMonth] = useState("");
   const [initialBalance, setInitialBalance] = useState("");
   const [entryType, setEntryType] = useState<"cash_in" | "cash_out">("cash_in");
   const [amount, setAmount] = useState("");
@@ -43,6 +43,12 @@ export default function Home() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const currentDate = todayDate();
+    setSelectedDate(currentDate);
+    setSelectedMonth(currentDate.slice(0, 7));
+  }, []);
 
   const money = (value: number) =>
     new Intl.NumberFormat("en-IN", {

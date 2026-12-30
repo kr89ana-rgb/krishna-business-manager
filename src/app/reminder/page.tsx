@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -32,6 +31,7 @@ export default function RemindersPage() {
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermission | "unsupported">("default");
   const [remindersLoaded, setRemindersLoaded] = useState(false);
+  const [today, setToday] = useState("");
 
   function getToday() {
     const now = new Date();
@@ -77,6 +77,8 @@ export default function RemindersPage() {
   }
 
   useEffect(() => {
+    setToday(getToday());
+
     if (!("Notification" in window)) {
       setNotificationPermission("unsupported");
     } else {
@@ -88,19 +90,17 @@ export default function RemindersPage() {
 
   // Daily browser notification
   useEffect(() => {
-    if (!remindersLoaded || notificationPermission !== "granted") {
+    if (
+      !today ||
+      !remindersLoaded ||
+      notificationPermission !== "granted"
+    ) {
       return;
     }
 
-    const today = getToday();
-
-    const pending = reminders.filter(
-      (r) => r.status === "pending"
-    );
-
+    const pending = reminders.filter((r) => r.status === "pending");
     const overdue = pending.filter((r) => r.due_date < today);
     const dueToday = pending.filter((r) => r.due_date === today);
-
     const alertReminders = [...overdue, ...dueToday];
 
     if (alertReminders.length === 0) return;
@@ -114,14 +114,11 @@ export default function RemindersPage() {
       0
     );
 
-    const notification = new Notification(
-      "KRISHNA BUSINESS MANAGER",
-      {
-        body: `${overdue.length} overdue and ${dueToday.length} due today. Total pending: ₹${totalAmount.toLocaleString("en-IN")}`,
-        icon: "/favicon.ico",
-        tag: "daily-payment-reminder",
-      }
-    );
+    const notification = new Notification("KRISHNA BUSINESS MANAGER", {
+      body: `${overdue.length} overdue and ${dueToday.length} due today. Total pending: ₹${totalAmount.toLocaleString("en-IN")}`,
+      icon: "/favicon.ico",
+      tag: "daily-payment-reminder",
+    });
 
     localStorage.setItem(storageKey, "sent");
 
@@ -129,7 +126,7 @@ export default function RemindersPage() {
       window.focus();
       notification.close();
     };
-  }, [reminders, remindersLoaded, notificationPermission]);
+  }, [reminders, remindersLoaded, notificationPermission, today]);
 
   async function enableNotifications() {
     if (!("Notification" in window)) {
@@ -205,10 +202,7 @@ export default function RemindersPage() {
     setLoading(false);
   }
 
-  async function updateStatus(
-    id: string,
-    status: "paid" | "cancelled"
-  ) {
+  async function updateStatus(id: string, status: "paid" | "cancelled") {
     const { data: auth } = await supabase.auth.getUser();
 
     if (!auth.user) return;
@@ -246,13 +240,16 @@ export default function RemindersPage() {
   }
 
   const pending = reminders.filter((r) => r.status === "pending");
-  const today = getToday();
-
-  const overdue = pending.filter((r) => r.due_date < today);
-  const dueToday = pending.filter((r) => r.due_date === today);
+  const overdue = today
+    ? pending.filter((r) => r.due_date < today)
+    : [];
+  const dueToday = today
+    ? pending.filter((r) => r.due_date === today)
+    : [];
 
   function formatDate(date: string) {
-    return new Date(date + "T00:00:00").toLocaleDateString("en-IN");
+    const [year, month, day] = date.split("-");
+    return `${day}/${month}/${year}`;
   }
 
   return (
@@ -281,10 +278,10 @@ export default function RemindersPage() {
               {notificationPermission === "granted"
                 ? "Enabled"
                 : notificationPermission === "denied"
-                ? "Blocked"
-                : notificationPermission === "unsupported"
-                ? "Not supported"
-                : "Not enabled"}
+                  ? "Blocked"
+                  : notificationPermission === "unsupported"
+                    ? "Not supported"
+                    : "Not enabled"}
             </p>
           </div>
 
@@ -314,9 +311,7 @@ export default function RemindersPage() {
               .reduce((s, r) => s + Number(r.amount), 0)
               .toLocaleString("en-IN")}
           </h2>
-          <p className="text-xs text-gray-500">
-            {pending.length} reminders
-          </p>
+          <p className="text-xs text-gray-500">{pending.length} reminders</p>
         </div>
 
         <div className="rounded-xl border bg-white p-5 shadow-sm">
@@ -332,9 +327,7 @@ export default function RemindersPage() {
           <h2 className="mt-2 text-2xl font-bold text-orange-600">
             {dueToday.length}
           </h2>
-          <p className="text-xs text-gray-500">
-            Payments due today
-          </p>
+          <p className="text-xs text-gray-500">Payments due today</p>
         </div>
       </div>
 
@@ -343,9 +336,7 @@ export default function RemindersPage() {
         onSubmit={addReminder}
         className="space-y-4 rounded-xl border bg-white p-5 shadow-sm"
       >
-        <h2 className="text-xl font-semibold">
-          Add Payment Reminder
-        </h2>
+        <h2 className="text-xl font-semibold">Add Payment Reminder</h2>
 
         <div className="grid gap-4 md:grid-cols-2">
           <div>
@@ -416,21 +407,15 @@ export default function RemindersPage() {
           {loading ? "Saving..." : "Add Reminder"}
         </button>
 
-        {message && (
-          <p className="text-sm text-blue-700">{message}</p>
-        )}
+        {message && <p className="text-sm text-blue-700">{message}</p>}
       </form>
 
       {/* All Reminders */}
       <section className="rounded-xl border bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">
-          All Reminders
-        </h2>
+        <h2 className="mb-4 text-xl font-semibold">All Reminders</h2>
 
         {reminders.length === 0 ? (
-          <p className="text-gray-500">
-            No payment reminders found.
-          </p>
+          <p className="text-gray-500">No payment reminders found.</p>
         ) : (
           <div className="space-y-3">
             {reminders.map((r) => (
@@ -450,9 +435,7 @@ export default function RemindersPage() {
                     </p>
 
                     {r.note && (
-                      <p className="text-sm text-gray-500">
-                        Note: {r.note}
-                      </p>
+                      <p className="text-sm text-gray-500">Note: {r.note}</p>
                     )}
 
                     <span
@@ -460,23 +443,25 @@ export default function RemindersPage() {
                         r.status === "paid"
                           ? "bg-green-100 text-green-700"
                           : r.status === "cancelled"
-                          ? "bg-gray-100 text-gray-600"
-                          : r.due_date < today
-                          ? "bg-red-100 text-red-700"
-                          : r.due_date === today
-                          ? "bg-orange-100 text-orange-700"
-                          : "bg-blue-100 text-blue-700"
+                            ? "bg-gray-100 text-gray-600"
+                            : today && r.due_date < today
+                              ? "bg-red-100 text-red-700"
+                              : today && r.due_date === today
+                                ? "bg-orange-100 text-orange-700"
+                                : "bg-blue-100 text-blue-700"
                       }`}
                     >
                       {r.status === "paid"
                         ? "Paid"
                         : r.status === "cancelled"
-                        ? "Cancelled"
-                        : r.due_date < today
-                        ? "Overdue"
-                        : r.due_date === today
-                        ? "Due Today"
-                        : "Pending"}
+                          ? "Cancelled"
+                          : !today
+                            ? "Pending"
+                            : r.due_date < today
+                              ? "Overdue"
+                              : r.due_date === today
+                                ? "Due Today"
+                                : "Pending"}
                     </span>
                   </div>
 

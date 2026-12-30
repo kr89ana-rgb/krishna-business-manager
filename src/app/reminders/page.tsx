@@ -201,6 +201,10 @@ export default function RemindersPage() {
     }
   }
 
+  function createReminderMessage(r: Reminder) {
+    return `Hello ${r.customers?.name || "Customer"}, this is a payment reminder from KRISHNA BUSINESS MANAGER. Pending amount: Rs. ${Number(r.amount).toLocaleString("en-IN")}. Due date: ${r.due_date}.${r.note ? " Note: " + r.note : ""} Kindly make the payment. Thank you.`;
+  }
+
   function sendWhatsApp(r: Reminder) {
     const phone = r.customers?.phone?.replace(/\D/g, "");
 
@@ -210,13 +214,33 @@ export default function RemindersPage() {
     }
 
     const indianPhone = phone.length === 10 ? "91" + phone : phone;
-
-    const text = `Hello ${r.customers?.name || "Customer"}, this is a payment reminder from KRISHNA BUSINESS MANAGER. Pending amount: Rs. ${Number(r.amount).toLocaleString("en-IN")}. Due date: ${r.due_date}.${r.note ? " Note: " + r.note : ""} Kindly make the payment. Thank you.`;
+    const text = createReminderMessage(r);
 
     window.open(
       `https://wa.me/${indianPhone}?text=${encodeURIComponent(text)}`,
       "_blank"
     );
+  }
+
+  function sendSMS(r: Reminder) {
+    const phone = r.customers?.phone?.replace(/\D/g, "");
+
+    if (!phone) {
+      setMessage("This customer has no phone number. Please update customer details.");
+      return;
+    }
+
+    if (phone.length !== 10 && !(phone.length === 12 && phone.startsWith("91"))) {
+      setMessage("Please check the customer's mobile number. Enter a valid Indian mobile number.");
+      return;
+    }
+
+    const smsPhone = phone.length === 10 ? "+91" + phone : "+" + phone;
+    const text = createReminderMessage(r);
+
+    setMessage("Opening SMS application...");
+
+    window.location.href = `sms:${smsPhone}?body=${encodeURIComponent(text)}`;
   }
 
   const today = getToday();
@@ -233,7 +257,9 @@ export default function RemindersPage() {
 
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Payment Reminders</h1>
-        <p className="mt-1 text-gray-500">Manage customer pending payments and reminders.</p>
+        <p className="mt-1 text-gray-500">
+          Manage customer pending payments and reminders.
+        </p>
       </div>
 
       <section className="rounded-xl border bg-white p-5 shadow-sm">
@@ -282,29 +308,59 @@ export default function RemindersPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium">Select Customer *</label>
-            <select value={customerId} onChange={e => setCustomerId(e.target.value)} className="w-full rounded-lg border p-3" required>
+            <select
+              value={customerId}
+              onChange={e => setCustomerId(e.target.value)}
+              className="w-full rounded-lg border p-3"
+              required
+            >
               <option value="">Choose customer</option>
-              {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {customers.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
             </select>
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium">Amount (₹) *</label>
-            <input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="w-full rounded-lg border p-3" placeholder="Enter amount" required />
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              className="w-full rounded-lg border p-3"
+              placeholder="Enter amount"
+              required
+            />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium">Due Date *</label>
-            <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className="w-full rounded-lg border p-3" required />
+            <input
+              type="date"
+              value={dueDate}
+              onChange={e => setDueDate(e.target.value)}
+              className="w-full rounded-lg border p-3"
+              required
+            />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium">Note (Optional)</label>
-            <input value={note} onChange={e => setNote(e.target.value)} className="w-full rounded-lg border p-3" placeholder="Payment details" />
+            <input
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              className="w-full rounded-lg border p-3"
+              placeholder="Payment details"
+            />
           </div>
         </div>
 
-        <button disabled={loading} className="rounded-lg bg-blue-600 px-6 py-3 font-medium text-white disabled:opacity-50">
+        <button
+          disabled={loading}
+          className="rounded-lg bg-blue-600 px-6 py-3 font-medium text-white disabled:opacity-50"
+        >
           {loading ? "Saving..." : "Add Reminder"}
         </button>
 
@@ -322,10 +378,18 @@ export default function RemindersPage() {
               <div key={r.id} className="rounded-lg border p-4">
                 <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
                   <div>
-                    <h3 className="font-semibold">{r.customers?.name || "Customer"}</h3>
-                    <p className="text-lg font-bold">₹{Number(r.amount).toLocaleString("en-IN")}</p>
-                    <p className="text-sm text-gray-500">Due: {formatDate(r.due_date)}</p>
-                    {r.note && <p className="text-sm text-gray-500">Note: {r.note}</p>}
+                    <h3 className="font-semibold">
+                      {r.customers?.name || "Customer"}
+                    </h3>
+                    <p className="text-lg font-bold">
+                      ₹{Number(r.amount).toLocaleString("en-IN")}
+                    </p>
+                    <p className="text-sm text-gray-500">
+                      Due: {formatDate(r.due_date)}
+                    </p>
+                    {r.note && (
+                      <p className="text-sm text-gray-500">Note: {r.note}</p>
+                    )}
 
                     <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
                       r.status === "paid" ? "bg-green-100 text-green-700" :
@@ -343,13 +407,35 @@ export default function RemindersPage() {
 
                   {r.status === "pending" && (
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => sendWhatsApp(r)} className="rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white">
+                      <button
+                        type="button"
+                        onClick={() => sendWhatsApp(r)}
+                        className="rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white"
+                      >
                         WhatsApp
                       </button>
-                      <button type="button" onClick={() => updateStatus(r.id, "paid")} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white">
+
+                      <button
+                        type="button"
+                        onClick={() => sendSMS(r)}
+                        className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white"
+                      >
+                        SMS
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateStatus(r.id, "paid")}
+                        className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"
+                      >
                         Mark Paid
                       </button>
-                      <button type="button" onClick={() => updateStatus(r.id, "cancelled")} className="rounded-lg bg-gray-600 px-3 py-2 text-sm font-medium text-white">
+
+                      <button
+                        type="button"
+                        onClick={() => updateStatus(r.id, "cancelled")}
+                        className="rounded-lg bg-gray-600 px-3 py-2 text-sm font-medium text-white"
+                      >
                         Cancel
                       </button>
                     </div>
@@ -363,3 +449,4 @@ export default function RemindersPage() {
     </main>
   );
 }
+

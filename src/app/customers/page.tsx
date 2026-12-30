@@ -49,9 +49,15 @@ export default function CustomersPage() {
   const [description, setDescription] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
 
-  const [transactionDate, setTransactionDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [transactionDate, setTransactionDate] = useState("");
+
+useEffect(() => {
+  setTransactionDate(new Date().toISOString().split("T")[0]);
+}, []);
+
+useEffect(() => {
+  setTransactionDate(new Date().toISOString().split("T")[0]);
+}, []);
 
   async function loadData(uid?: string) {
     const id = uid || userId;
