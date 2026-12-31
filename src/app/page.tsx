@@ -40,6 +40,7 @@ type BusinessProfile = {
 
 type PaymentReminder = {
   id: string;
+  customer_id?: string;
   amount: number;
   due_date: string;
   note: string | null;
@@ -47,6 +48,14 @@ type PaymentReminder = {
   customers: {
     name: string;
   } | null;
+};
+
+type CustomerDue = {
+  id: string;
+  name: string;
+  received: number;
+  paid: number;
+  due: number;
 };
 
 type RecentActivity = {
@@ -92,9 +101,7 @@ export default function Home() {
 
       requestRunning = true;
 
-      if (firstLoad) {
-        setLoading(true);
-      }
+      if (firstLoad) setLoading(true);
 
       try {
         const { data: authData, error: authError } =
@@ -140,9 +147,8 @@ export default function Home() {
 
           supabase
             .from("payment_reminders")
-            .select("id, amount, due_date, note, status, customers(name)")
+            .select("id, customer_id, amount, due_date, note, status, customers(name)")
             .eq("user_id", userId)
-            .eq("status", "pending")
             .order("due_date", { ascending: true }),
 
           supabase
@@ -213,9 +219,7 @@ export default function Home() {
       }
     }, 10000);
 
-    const handleFocus = () => {
-      void loadDashboard();
-    };
+    const handleFocus = () => void loadDashboard();
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -242,7 +246,19 @@ export default function Home() {
     ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
     : "";
 
-  // Customer transactions totals
+  const money = (amount: number) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+
+  const dateFormat = (date: string) => {
+    const [year, month, day] = date.split("-");
+    return `${day}/${month}/${year}`;
+  };
+
+  // Customer transactions
   const customerReceived = transactions
     .filter((t) => t.transaction_type === "received")
     .reduce((sum, t) => sum + Number(t.amount), 0);
@@ -260,10 +276,66 @@ export default function Home() {
     .filter((e) => e.entry_type === "cash_out")
     .reduce((sum, e) => sum + Number(e.amount), 0);
 
-  // Combined totals
   const totalReceived = customerReceived + cashbookReceived;
   const totalPaid = customerPaid + cashbookPaid;
   const outstandingBalance = totalReceived - totalPaid;
+
+  // Customer-wise actual ledger balance
+  const customerDues: CustomerDue[] = customers
+    .map((customer) => {
+      const receivedFromTransactions = transactions
+        .filter(
+          (t) =>
+            t.customer_id === customer.id &&
+            t.transaction_type === "received"
+        )
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+
+      const paidFromTransactions = transactions
+        .filter(
+          (t) =>
+            t.customer_id === customer.id &&
+            t.transaction_type === "paid"
+        )
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+
+      const receivedFromCashbook = cashbookEntries
+        .filter(
+          (e) =>
+            e.customer_id === customer.id &&
+            e.entry_type === "cash_in"
+        )
+        .reduce((sum, e) => sum + Number(e.amount), 0);
+
+      const paidFromCashbook = cashbookEntries
+        .filter(
+          (e) =>
+            e.customer_id === customer.id &&
+            e.entry_type === "cash_out"
+        )
+        .reduce((sum, e) => sum + Number(e.amount), 0);
+
+      const received =
+        receivedFromTransactions + receivedFromCashbook;
+
+      const paid =
+        paidFromTransactions + paidFromCashbook;
+
+      return {
+        id: customer.id,
+        name: customer.name,
+        received,
+        paid,
+        due: received - paid,
+      };
+    })
+    .filter((customer) => customer.due > 0)
+    .sort((a, b) => b.due - a.due);
+
+  const totalCustomerDue = customerDues.reduce(
+    (sum, customer) => sum + customer.due,
+    0
+  );
 
   // Today's data
   const todayTransactions = transactions.filter(
@@ -320,41 +392,59 @@ export default function Home() {
   const monthlyCount =
     monthlyTransactions.length + monthlyCashbook.length;
 
-  const customerName = (customerId: string | null) =>
-    customerId
-      ? customers.find((c) => c.id === customerId)?.name || "Unknown Customer"
-      : "General Cashbook Entry";
+  // Reminder calculations
+  const pendingReminders = reminders.filter(
+    (r) => r.status === "pending"
+  );
 
-  const money = (amount: number) =>
-    new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(amount);
+  const paidReminders = reminders.filter(
+    (r) => r.status === "paid"
+  );
 
-  const dateFormat = (date: string) => {
-    const [year, month, day] = date.split("-");
-    return `${day}/${month}/${year}`;
-  };
-
-  const overdueReminders = reminders.filter(
+  const overdueReminders = pendingReminders.filter(
     (r) => r.due_date < todayString
   );
 
-  const dueTodayReminders = reminders.filter(
+  const dueTodayReminders = pendingReminders.filter(
     (r) => r.due_date === todayString
   );
 
-  const upcomingReminders = reminders.filter(
+  const upcomingReminders = pendingReminders.filter(
     (r) => r.due_date > todayString
   );
 
-  const totalPendingAmount = reminders.reduce(
+  const totalPendingAmount = pendingReminders.reduce(
     (sum, r) => sum + Number(r.amount),
     0
   );
 
-  // Combined recent activity
+  const overdueAmount = overdueReminders.reduce(
+    (sum, r) => sum + Number(r.amount),
+    0
+  );
+
+  const dueTodayAmount = dueTodayReminders.reduce(
+    (sum, r) => sum + Number(r.amount),
+    0
+  );
+
+  const upcomingAmount = upcomingReminders.reduce(
+    (sum, r) => sum + Number(r.amount),
+    0
+  );
+
+  const paidReminderAmount = paidReminders.reduce(
+    (sum, r) => sum + Number(r.amount),
+    0
+  );
+
+  const customerName = (customerId: string | null) =>
+    customerId
+      ? customers.find((c) => c.id === customerId)?.name ||
+        "Unknown Customer"
+      : "General Cashbook Entry";
+
+  // Recent activity
   const recentActivities: RecentActivity[] = [
     ...transactions.map((t) => ({
       id: `transaction-${t.id}`,
@@ -371,7 +461,9 @@ export default function Home() {
       id: `cashbook-${e.id}`,
       customer_id: e.customer_id,
       transaction_type:
-        e.entry_type === "cash_in" ? ("received" as const) : ("paid" as const),
+        e.entry_type === "cash_in"
+          ? ("received" as const)
+          : ("paid" as const),
       amount: Number(e.amount),
       description: e.description,
       transaction_date: e.entry_date,
@@ -379,7 +471,9 @@ export default function Home() {
       source: "Cashbook" as const,
     })),
   ].sort((a, b) => {
-    const dateCompare = b.transaction_date.localeCompare(a.transaction_date);
+    const dateCompare = b.transaction_date.localeCompare(
+      a.transaction_date
+    );
     if (dateCompare !== 0) return dateCompare;
     return b.created_at.localeCompare(a.created_at);
   });
@@ -408,14 +502,6 @@ export default function Home() {
           >
             Go to Login
           </Link>
-          <a
-            href="/downloads/krishna-business-manager.apk"
-            download="Krishna-Business-Manager.apk"
-            className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-3 rounded-xl shadow-md transition mt-5"
-          >
-            <span>⬇</span>
-            Download Android App
-          </a>
         </div>
       </main>
     );
@@ -436,7 +522,8 @@ export default function Home() {
 
             <div className="min-w-0">
               <h1 className="text-2xl md:text-3xl font-bold">
-                {businessProfile?.business_name || "KRISHNA BUSINESS MANAGER"}
+                {businessProfile?.business_name ||
+                  "KRISHNA BUSINESS MANAGER"}
               </h1>
               <p className="text-slate-300 mt-1">
                 Business Overview Dashboard
@@ -467,15 +554,21 @@ export default function Home() {
         {/* MAIN SUMMARY */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-            <p className="text-sm text-slate-500 font-medium">Total Customers</p>
+            <p className="text-sm text-slate-500 font-medium">
+              Total Customers
+            </p>
             <h2 className="text-3xl font-bold mt-3 text-slate-900">
               {customers.length}
             </h2>
-            <p className="text-xs text-slate-400 mt-2">Registered customers</p>
+            <p className="text-xs text-slate-400 mt-2">
+              Registered customers
+            </p>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-            <p className="text-sm text-slate-500 font-medium">Total Received</p>
+            <p className="text-sm text-slate-500 font-medium">
+              Total Received
+            </p>
             <h2 className="text-2xl font-bold mt-3 text-green-600">
               {money(totalReceived)}
             </h2>
@@ -485,7 +578,9 @@ export default function Home() {
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-            <p className="text-sm text-slate-500 font-medium">Total Paid</p>
+            <p className="text-sm text-slate-500 font-medium">
+              Total Paid
+            </p>
             <h2 className="text-2xl font-bold mt-3 text-red-600">
               {money(totalPaid)}
             </h2>
@@ -495,11 +590,15 @@ export default function Home() {
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-            <p className="text-sm text-slate-500 font-medium">Outstanding Balance</p>
+            <p className="text-sm text-slate-500 font-medium">
+              Outstanding Balance
+            </p>
             <h2 className="text-2xl font-bold mt-3 text-blue-600">
               {money(outstandingBalance)}
             </h2>
-            <p className="text-xs text-slate-400 mt-2">Combined net balance</p>
+            <p className="text-xs text-slate-400 mt-2">
+              Combined net balance
+            </p>
           </div>
         </div>
 
@@ -550,7 +649,7 @@ export default function Home() {
                 🔔 Payment Notifications
               </h2>
               <p className="text-sm text-slate-500 mt-1">
-                Customer payment reminders
+                Customer outstanding balances and payment reminders
               </p>
             </div>
 
@@ -562,36 +661,149 @@ export default function Home() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
-            <div className="bg-blue-50 rounded-xl p-4">
-              <p className="text-sm text-slate-600">Total Pending Amount</p>
-              <h3 className="text-2xl font-bold text-blue-700 mt-2">
+          {/* ACTUAL CUSTOMER DUE */}
+          <div className="bg-blue-50 border border-blue-100 rounded-xl p-5 mb-5">
+            <p className="text-sm text-blue-700 font-semibold">
+              Total Customer Ledger Due
+            </p>
+            <h3 className="text-3xl font-bold text-blue-800 mt-2">
+              {money(totalCustomerDue)}
+            </h3>
+            <p className="text-xs text-blue-600 mt-2">
+              Actual outstanding from customer ledgers (Received − Paid)
+            </p>
+          </div>
+
+          {/* REMINDER AMOUNTS */}
+          <h3 className="font-bold text-slate-800 mb-3">
+            Payment Reminder Summary
+          </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-sm text-slate-600">
+                Total Pending Reminders
+              </p>
+              <h3 className="text-xl font-bold text-slate-800 mt-2">
                 {money(totalPendingAmount)}
               </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {pendingReminders.length} pending reminders
+              </p>
             </div>
 
             <div className="bg-red-50 rounded-xl p-4">
-              <p className="text-sm text-red-600">Overdue Reminders</p>
-              <h3 className="text-2xl font-bold text-red-700 mt-2">
-                {overdueReminders.length}
+              <p className="text-sm text-red-600">
+                Overdue Amount
+              </p>
+              <h3 className="text-xl font-bold text-red-700 mt-2">
+                {money(overdueAmount)}
               </h3>
+              <p className="text-xs text-red-500 mt-1">
+                {overdueReminders.length} overdue reminders
+              </p>
             </div>
 
             <div className="bg-orange-50 rounded-xl p-4">
-              <p className="text-sm text-orange-600">Due Today</p>
-              <h3 className="text-2xl font-bold text-orange-700 mt-2">
-                {dueTodayReminders.length}
+              <p className="text-sm text-orange-600">
+                Due Today
+              </p>
+              <h3 className="text-xl font-bold text-orange-700 mt-2">
+                {money(dueTodayAmount)}
               </h3>
+              <p className="text-xs text-orange-500 mt-1">
+                {dueTodayReminders.length} reminders due today
+              </p>
+            </div>
+
+            <div className="bg-indigo-50 rounded-xl p-4">
+              <p className="text-sm text-indigo-600">
+                Upcoming Due
+              </p>
+              <h3 className="text-xl font-bold text-indigo-700 mt-2">
+                {money(upcomingAmount)}
+              </h3>
+              <p className="text-xs text-indigo-500 mt-1">
+                {upcomingReminders.length} upcoming reminders
+              </p>
+            </div>
+
+            <div className="bg-green-50 rounded-xl p-4">
+              <p className="text-sm text-green-600">
+                Paid Reminders
+              </p>
+              <h3 className="text-xl font-bold text-green-700 mt-2">
+                {money(paidReminderAmount)}
+              </h3>
+              <p className="text-xs text-green-500 mt-1">
+                {paidReminders.length} paid reminders
+              </p>
             </div>
           </div>
 
-          {reminders.length === 0 ? (
+          {/* CUSTOMER-WISE DUE LIST */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden mb-6">
+            <div className="bg-slate-50 px-4 py-3 flex justify-between items-center">
+              <h3 className="font-bold text-slate-800">
+                Customer-wise Outstanding
+              </h3>
+              <Link
+                href="/customers"
+                className="text-sm text-blue-600 font-semibold hover:underline"
+              >
+                View All →
+              </Link>
+            </div>
+
+            {customerDues.length === 0 ? (
+              <p className="text-center text-slate-500 py-6">
+                No customer outstanding balance.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {customerDues.slice(0, 8).map((customer) => (
+                  <div
+                    key={customer.id}
+                    className="flex flex-wrap justify-between items-center gap-3 px-4 py-3"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-800">
+                        {customer.name}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Received: {money(customer.received)} · Paid:{" "}
+                        {money(customer.paid)}
+                      </p>
+                    </div>
+
+                    <p className="font-bold text-red-600">
+                      {money(customer.due)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {customerDues.length > 8 && (
+              <p className="text-xs text-slate-500 px-4 py-3 bg-slate-50">
+                Showing 8 of {customerDues.length} customers with outstanding
+                balances.
+              </p>
+            )}
+          </div>
+
+          {/* PENDING REMINDER LIST */}
+          <h3 className="font-bold text-slate-800 mb-3">
+            Pending Reminder Details
+          </h3>
+
+          {pendingReminders.length === 0 ? (
             <p className="text-center text-slate-500 py-6">
               No pending payment reminders.
             </p>
           ) : (
             <div className="space-y-3">
-              {reminders.slice(0, 5).map((r) => (
+              {pendingReminders.slice(0, 5).map((r) => (
                 <div
                   key={r.id}
                   className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 py-3"
@@ -634,12 +846,6 @@ export default function Home() {
               ))}
             </div>
           )}
-
-          {upcomingReminders.length > 0 && (
-            <p className="text-xs text-slate-400 mt-3">
-              {upcomingReminders.length} upcoming reminders.
-            </p>
-          )}
         </section>
 
         {/* TODAY AND MONTHLY SUMMARY */}
@@ -664,7 +870,9 @@ export default function Home() {
             </div>
 
             <div className="flex justify-between items-center py-3">
-              <span className="text-slate-600">Today&apos;s Transactions</span>
+              <span className="text-slate-600">
+                Today&apos;s Transactions
+              </span>
               <span className="font-bold text-slate-900">
                 {todayCount}
               </span>
@@ -691,7 +899,9 @@ export default function Home() {
             </div>
 
             <div className="flex justify-between items-center py-3">
-              <span className="text-slate-600">Monthly Transactions</span>
+              <span className="text-slate-600">
+                Monthly Transactions
+              </span>
               <span className="font-bold text-slate-900">
                 {monthlyCount}
               </span>
@@ -790,4 +1000,5 @@ export default function Home() {
     </main>
   );
 }
+
 
