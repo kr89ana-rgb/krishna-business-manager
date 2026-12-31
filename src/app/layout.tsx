@@ -26,6 +26,9 @@ export const metadata: Metadata = {
     apple: "/icon-192.png",
   },
   applicationName: "KRISHNA BUSINESS MANAGER",
+  verification: {
+    google: "50dqdQj2jabeOiE0gKMG93t-bgum7-onWPtQar28bek",
+  },
 };
 
 export const viewport: Viewport = {
@@ -47,9 +50,9 @@ export default function RootLayout({
       <body className="min-h-full bg-slate-100">
         <PWARegister />
         <SplashScreen />
-
         <AppShell>{children}</AppShell>
       </body>
     </html>
   );
 }
+
