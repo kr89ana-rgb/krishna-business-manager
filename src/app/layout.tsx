@@ -1,7 +1,8 @@
+
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import Sidebar from "./components/Sidebar";
+import AppShell from "./components/AppShell";
 import PWARegister from "./components/PWARegister";
 import SplashScreen from "./components/SplashScreen";
 
@@ -47,10 +48,7 @@ export default function RootLayout({
         <PWARegister />
         <SplashScreen />
 
-        <div className="min-h-screen flex flex-col md:flex-row">
-          <Sidebar />
-          <main className="flex-1 min-w-0">{children}</main>
-        </div>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );
