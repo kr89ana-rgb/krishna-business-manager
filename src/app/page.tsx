@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -42,42 +43,55 @@ export default function Home() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [reminders, setReminders] = useState<PaymentReminder[]>([]);
-  const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
+  const [businessProfile, setBusinessProfile] =
+    useState<BusinessProfile | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
   const [today, setToday] = useState<Date | null>(null);
 
   useEffect(() => {
     setToday(new Date());
+    const clock = window.setInterval(() => {
+      setToday(new Date());
+    }, 60000);
+
+    return () => window.clearInterval(clock);
   }, []);
 
-  const todayString = today
-    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
-    : "";
-
-  const monthString = today
-    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
-    : "";
-
   useEffect(() => {
+    let active = true;
+    let requestRunning = false;
+    let firstLoad = true;
+
     async function loadDashboard() {
-      setLoading(true);
-      setError("");
+      if (requestRunning || !active) return;
 
-      const { data: authData, error: authError } =
-        await supabase.auth.getUser();
+      requestRunning = true;
 
-      if (authError || !authData.user) {
-        setError("Please login to view your dashboard.");
-        setLoading(false);
-        return;
+      if (firstLoad) {
+        setLoading(true);
       }
 
-      const userId = authData.user.id;
+      try {
+        const { data: authData, error: authError } =
+          await supabase.auth.getUser();
 
-      const [customerResult, transactionResult, reminderResult, profileResult] =
-        await Promise.all([
+        if (!active) return;
+
+        if (authError || !authData.user) {
+          setError("Please login to view your dashboard.");
+          return;
+        }
+
+        const userId = authData.user.id;
+
+        const [
+          customerResult,
+          transactionResult,
+          reminderResult,
+          profileResult,
+        ] = await Promise.all([
           supabase
             .from("customers")
             .select("id, name")
@@ -101,43 +115,97 @@ export default function Home() {
 
           supabase
             .from("business_profiles")
-            .select("business_name, owner_name, mobile_number, business_address, logo_url")
+            .select(
+              "business_name, owner_name, mobile_number, business_address, logo_url"
+            )
             .eq("user_id", userId)
             .maybeSingle(),
         ]);
 
-      if (customerResult.error) {
-        setError(customerResult.error.message);
-        setLoading(false);
-        return;
-      }
+        if (!active) return;
 
-      if (transactionResult.error) {
-        setError(transactionResult.error.message);
-        setLoading(false);
-        return;
-      }
+        if (
+          customerResult.error ||
+          transactionResult.error ||
+          reminderResult.error
+        ) {
+          setError(
+            customerResult.error?.message ||
+              transactionResult.error?.message ||
+              reminderResult.error?.message ||
+              "Unable to load dashboard."
+          );
+          return;
+        }
 
-      if (reminderResult.error) {
-        setError(reminderResult.error.message);
-        setLoading(false);
-        return;
-      }
+        setCustomers(customerResult.data || []);
+        setTransactions(transactionResult.data || []);
 
-      setCustomers(customerResult.data || []);
-      setTransactions(transactionResult.data || []);
-      if (!profileResult.error) {
-        setBusinessProfile(profileResult.data as BusinessProfile | null);
-      }
-      setReminders(
-        (reminderResult.data || []) as unknown as PaymentReminder[]
-      );
+        setReminders(
+          (reminderResult.data || []) as unknown as PaymentReminder[]
+        );
 
-      setLoading(false);
+        if (!profileResult.error) {
+          setBusinessProfile(
+            profileResult.data as BusinessProfile | null
+          );
+        }
+
+        setError("");
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Dashboard refresh failed."
+          );
+        }
+      } finally {
+        requestRunning = false;
+
+        if (active) {
+          setLoading(false);
+          firstLoad = false;
+        }
+      }
     }
 
-    loadDashboard();
+    void loadDashboard();
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadDashboard();
+      }
+    }, 10000);
+
+    const handleFocus = () => {
+      void loadDashboard();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadDashboard();
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
+
+  const todayString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+    : "";
+
+  const monthString = today
+    ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
+    : "";
 
   const totalReceived = transactions
     .filter((t) => t.transaction_type === "received")
@@ -229,15 +297,15 @@ export default function Home() {
           >
             Go to Login
           </Link>
+          <a
+            href="/downloads/krishna-business-manager.apk"
+            download="Krishna-Business-Manager.apk"
+            className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-3 rounded-xl shadow-md transition mt-5"
+          >
+            <span>⬇</span>
+            Download Android App
+          </a>
         </div>
-        <a
-  href="/downloads/krishna-business-manager.apk"
-  download="Krishna-Business-Manager.apk"
-  className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-3 rounded-xl shadow-md transition"
->
-  <span>⬇</span>
-  Download Android App
-</a>
       </main>
     );
   }
@@ -254,6 +322,7 @@ export default function Home() {
                 className="h-16 w-16 md:h-20 md:w-20 rounded-xl object-contain bg-white p-1 shadow-md"
               />
             ) : null}
+
             <div className="min-w-0">
               <h1 className="text-2xl md:text-3xl font-bold">
                 {businessProfile?.business_name || "KRISHNA BUSINESS MANAGER"}
@@ -261,6 +330,7 @@ export default function Home() {
               <p className="text-slate-300 mt-1">
                 Business Overview Dashboard
               </p>
+
               {businessProfile?.owner_name ? (
                 <p className="text-xs text-slate-300 mt-1">
                   Owner: {businessProfile.owner_name}
@@ -283,7 +353,6 @@ export default function Home() {
       </header>
 
       <div className="max-w-7xl mx-auto p-5 md:p-8">
-
         {/* MAIN SUMMARY */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
@@ -435,15 +504,15 @@ export default function Home() {
                         r.due_date < todayString
                           ? "text-red-600"
                           : r.due_date === todayString
-                          ? "text-orange-600"
-                          : "text-blue-600"
+                            ? "text-orange-600"
+                            : "text-blue-600"
                       }`}
                     >
                       {r.due_date < todayString
                         ? "OVERDUE"
                         : r.due_date === todayString
-                        ? "DUE TODAY"
-                        : "UPCOMING"}
+                          ? "DUE TODAY"
+                          : "UPCOMING"}
                     </span>
                   </div>
                 </div>
@@ -480,7 +549,7 @@ export default function Home() {
             </div>
 
             <div className="flex justify-between items-center py-3">
-              <span className="text-slate-600">Today's Transactions</span>
+              <span className="text-slate-600">Today&apos;s Transactions</span>
               <span className="font-bold text-slate-900">
                 {todayTransactions.length}
               </span>
