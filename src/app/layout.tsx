@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "./components/Sidebar";
 import PWARegister from "./components/PWARegister";
+import SplashScreen from "./components/SplashScreen";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -44,6 +45,8 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-slate-100">
         <PWARegister />
+        <SplashScreen />
+
         <div className="min-h-screen flex flex-col md:flex-row">
           <Sidebar />
           <main className="flex-1 min-w-0">{children}</main>
