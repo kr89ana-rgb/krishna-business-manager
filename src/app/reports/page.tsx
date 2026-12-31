@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -62,6 +61,23 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadReports();
+
+    // Refresh when the user returns to the Reports page, and periodically
+    // while it remains open so newly added entries appear automatically.
+    const refreshOnFocus = () => loadReports();
+    const refreshOnVisible = () => {
+      if (document.visibilityState === "visible") loadReports();
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnVisible);
+    const refreshInterval = window.setInterval(() => loadReports(), 15000);
+
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnVisible);
+      window.clearInterval(refreshInterval);
+    };
   }, []);
 
   async function loadReports() {
@@ -79,27 +95,54 @@ export default function ReportsPage() {
         return;
       }
 
-      const [customerResult, transactionResult] = await Promise.all([
-        supabase
-          .from("customers")
-          .select("id, name")
-          .eq("user_id", user.id)
-          .order("name"),
+      const [customerResult, transactionResult, cashbookResult] =
+        await Promise.all([
+          supabase
+            .from("customers")
+            .select("id, name")
+            .eq("user_id", user.id)
+            .order("name"),
 
-        supabase
-          .from("transactions")
-          .select(
-            "id, customer_id, transaction_type, amount, payment_mode, description, transaction_date"
-          )
-          .eq("user_id", user.id)
-          .order("transaction_date", { ascending: false }),
-      ]);
+          supabase
+            .from("transactions")
+            .select(
+              "id, customer_id, transaction_type, amount, payment_mode, description, transaction_date"
+            )
+            .eq("user_id", user.id)
+            .order("transaction_date", { ascending: false }),
+
+          supabase
+            .from("cashbook_entries")
+            .select("id, customer_id, entry_type, amount, description, entry_date")
+            .eq("user_id", user.id)
+            .order("entry_date", { ascending: false }),
+        ]);
 
       if (customerResult.error) throw customerResult.error;
       if (transactionResult.error) throw transactionResult.error;
+      if (cashbookResult.error) throw cashbookResult.error;
+
+      const ledgerTransactions: Transaction[] = (transactionResult.data || []).map(
+        (item) => ({ ...item, customer_id: item.customer_id || "" })
+      );
+
+      // Cashbook entries are also included in reports. Entries linked to a
+      // customer appear in that customer's report; unlinked entries remain
+      // visible in the overall and daily business reports.
+      const cashbookTransactions: Transaction[] = (cashbookResult.data || []).map(
+        (item) => ({
+          id: `cashbook-${item.id}`,
+          customer_id: item.customer_id || "",
+          transaction_type: item.entry_type === "cash_in" ? "received" : "paid",
+          amount: Number(item.amount),
+          payment_mode: null,
+          description: item.description || "Cashbook entry",
+          transaction_date: item.entry_date,
+        })
+      );
 
       setCustomers(customerResult.data || []);
-      setTransactions(transactionResult.data || []);
+      setTransactions([...ledgerTransactions, ...cashbookTransactions]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load reports."
