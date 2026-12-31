@@ -29,10 +29,18 @@ type PaymentReminder = {
   customers: { name: string } | null;
 };
 
+type BusinessProfile = {
+  business_name: string;
+  owner_name: string | null;
+  mobile_number: string | null;
+  business_address: string | null;
+};
+
 export default function Home() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [reminders, setReminders] = useState<PaymentReminder[]>([]);
+  const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [today, setToday] = useState<Date | null>(null);
@@ -65,29 +73,41 @@ export default function Home() {
 
       const userId = authData.user.id;
 
-      const [customerResult, transactionResult, reminderResult] =
-        await Promise.all([
-          supabase
-            .from("customers")
-            .select("id, name")
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false }),
+      const [
+        customerResult,
+        transactionResult,
+        reminderResult,
+        profileResult,
+      ] = await Promise.all([
+        supabase
+          .from("customers")
+          .select("id, name")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
 
-          supabase
-            .from("transactions")
-            .select(
-              "id, customer_id, transaction_type, amount, description, transaction_date, created_at"
-            )
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false }),
+        supabase
+          .from("transactions")
+          .select(
+            "id, customer_id, transaction_type, amount, description, transaction_date, created_at"
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
 
-          supabase
-            .from("payment_reminders")
-            .select("id, amount, due_date, note, status, customers(name)")
-            .eq("user_id", userId)
-            .eq("status", "pending")
-            .order("due_date", { ascending: true }),
-        ]);
+        supabase
+          .from("payment_reminders")
+          .select("id, amount, due_date, note, status, customers(name)")
+          .eq("user_id", userId)
+          .eq("status", "pending")
+          .order("due_date", { ascending: true }),
+
+        supabase
+          .from("business_profiles")
+          .select(
+            "business_name, owner_name, mobile_number, business_address"
+          )
+          .eq("user_id", userId)
+          .maybeSingle(),
+      ]);
 
       if (customerResult.error) {
         setError(customerResult.error.message);
@@ -107,11 +127,18 @@ export default function Home() {
         return;
       }
 
+      if (profileResult.error) {
+        setError(profileResult.error.message);
+        setLoading(false);
+        return;
+      }
+
       setCustomers(customerResult.data || []);
       setTransactions(transactionResult.data || []);
       setReminders(
         (reminderResult.data || []) as unknown as PaymentReminder[]
       );
+      setProfile(profileResult.data);
 
       setLoading(false);
     }
@@ -260,9 +287,11 @@ export default function Home() {
               <p className="text-[#D6B15E] text-xs font-bold tracking-[0.25em] uppercase mb-2">
                 Welcome to your workspace
               </p>
+
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-wide">
-                KRISHNA BUSINESS MANAGER
+                {profile?.business_name || "KRISHNA BUSINESS MANAGER"}
               </h1>
+
               <p className="text-blue-100/70 mt-2 text-sm">
                 Your business, beautifully organised.
               </p>
@@ -284,11 +313,86 @@ export default function Home() {
               </p>
             </div>
           </div>
+
           <div className="h-1 w-24 bg-[#D6B15E] rounded-full mt-7" />
         </div>
       </header>
 
       <div className="max-w-7xl mx-auto px-5 md:px-8 py-8">
+
+        {/* BUSINESS PROFILE */}
+        <section className="bg-white rounded-2xl p-6 shadow-sm border border-[#D6B15E]/40 mb-8">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+            <div>
+              <p className="text-xs font-bold tracking-widest text-[#B58A32] uppercase">
+                Your business identity
+              </p>
+              <h2 className="text-xl font-extrabold text-[#071A38] mt-1">
+                Business Profile
+              </h2>
+            </div>
+
+            <Link
+              href="/profile"
+              className="bg-[#071A38] text-[#E7C878] px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-[#102B52] transition"
+            >
+              Edit Profile →
+            </Link>
+          </div>
+
+          {profile ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <p className="text-xs text-slate-500 font-semibold">
+                  BUSINESS NAME
+                </p>
+                <p className="text-base font-bold text-[#071A38] mt-1">
+                  {profile.business_name}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500 font-semibold">
+                  OWNER NAME
+                </p>
+                <p className="text-base font-semibold text-slate-700 mt-1">
+                  {profile.owner_name || "Not added"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500 font-semibold">
+                  MOBILE NUMBER
+                </p>
+                <p className="text-base font-semibold text-slate-700 mt-1">
+                  {profile.mobile_number || "Not added"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500 font-semibold">
+                  BUSINESS ADDRESS
+                </p>
+                <p className="text-sm font-semibold text-slate-700 mt-1">
+                  {profile.business_address || "Not added"}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-[#FBF6E9] rounded-xl p-5">
+              <p className="text-sm text-slate-700">
+                Your business profile has not been added yet.
+              </p>
+              <Link
+                href="/profile"
+                className="inline-block mt-3 text-sm font-bold text-[#9A7427]"
+              >
+                Complete Business Profile →
+              </Link>
+            </div>
+          )}
+        </section>
+
         <div className="mb-6 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold tracking-widest text-[#B58A32] uppercase">
@@ -356,13 +460,9 @@ export default function Home() {
             >
               <div className="flex justify-between items-center">
                 <span className="text-3xl">📒</span>
-                <span className="text-[#D6B15E] text-xl group-hover:translate-x-1 transition">
-                  →
-                </span>
+                <span className="text-[#D6B15E] text-xl group-hover:translate-x-1 transition">→</span>
               </div>
-              <h3 className="text-lg font-bold mt-5 text-[#F0D58F]">
-                Cashbook
-              </h3>
+              <h3 className="text-lg font-bold mt-5 text-[#F0D58F]">Cashbook</h3>
               <p className="text-sm text-blue-100/70 mt-2">
                 Manage daily cash entries and balances
               </p>
@@ -374,13 +474,9 @@ export default function Home() {
             >
               <div className="flex justify-between items-center">
                 <span className="text-3xl">👥</span>
-                <span className="text-[#B58A32] text-xl group-hover:translate-x-1 transition">
-                  →
-                </span>
+                <span className="text-[#B58A32] text-xl group-hover:translate-x-1 transition">→</span>
               </div>
-              <h3 className="text-lg font-bold mt-5">
-                Customers
-              </h3>
+              <h3 className="text-lg font-bold mt-5">Customers</h3>
               <p className="text-sm text-slate-500 mt-2">
                 Manage customer accounts and ledgers
               </p>
@@ -392,13 +488,9 @@ export default function Home() {
             >
               <div className="flex justify-between items-center">
                 <span className="text-3xl">📊</span>
-                <span className="text-[#B58A32] text-xl group-hover:translate-x-1 transition">
-                  →
-                </span>
+                <span className="text-[#B58A32] text-xl group-hover:translate-x-1 transition">→</span>
               </div>
-              <h3 className="text-lg font-bold mt-5">
-                Customer Reports
-              </h3>
+              <h3 className="text-lg font-bold mt-5">Customer Reports</h3>
               <p className="text-sm text-slate-500 mt-2">
                 View business reports and exports
               </p>
@@ -477,9 +569,7 @@ export default function Home() {
                       Due: {dateFormat(r.due_date)}
                     </p>
                     {r.note && (
-                      <p className="text-xs text-slate-400 mt-1">
-                        {r.note}
-                      </p>
+                      <p className="text-xs text-slate-400 mt-1">{r.note}</p>
                     )}
                   </div>
 
@@ -529,23 +619,17 @@ export default function Home() {
 
             <div className="flex justify-between items-center py-4 border-b border-slate-100">
               <span className="text-slate-600">Cash Received</span>
-              <span className="font-extrabold text-emerald-600">
-                {money(todayReceived)}
-              </span>
+              <span className="font-extrabold text-emerald-600">{money(todayReceived)}</span>
             </div>
 
             <div className="flex justify-between items-center py-4 border-b border-slate-100">
               <span className="text-slate-600">Cash Paid</span>
-              <span className="font-extrabold text-red-600">
-                {money(todayPaid)}
-              </span>
+              <span className="font-extrabold text-red-600">{money(todayPaid)}</span>
             </div>
 
             <div className="flex justify-between items-center py-4">
               <span className="text-slate-600">Today's Transactions</span>
-              <span className="font-extrabold text-[#071A38]">
-                {todayTransactions.length}
-              </span>
+              <span className="font-extrabold text-[#071A38]">{todayTransactions.length}</span>
             </div>
           </section>
 
@@ -561,23 +645,17 @@ export default function Home() {
 
             <div className="flex justify-between items-center py-4 border-b border-slate-100">
               <span className="text-slate-600">Monthly Received</span>
-              <span className="font-extrabold text-emerald-600">
-                {money(monthlyReceived)}
-              </span>
+              <span className="font-extrabold text-emerald-600">{money(monthlyReceived)}</span>
             </div>
 
             <div className="flex justify-between items-center py-4 border-b border-slate-100">
               <span className="text-slate-600">Monthly Paid</span>
-              <span className="font-extrabold text-red-600">
-                {money(monthlyPaid)}
-              </span>
+              <span className="font-extrabold text-red-600">{money(monthlyPaid)}</span>
             </div>
 
             <div className="flex justify-between items-center py-4">
               <span className="text-slate-600">Monthly Transactions</span>
-              <span className="font-extrabold text-[#071A38]">
-                {monthlyTransactions.length}
-              </span>
+              <span className="font-extrabold text-[#071A38]">{monthlyTransactions.length}</span>
             </div>
           </section>
         </div>
@@ -659,7 +737,8 @@ export default function Home() {
 
         <footer className="text-center text-xs text-slate-400 mt-10 pb-5">
           <span className="text-[#B58A32]">✦</span>{" "}
-          KRISHNA BUSINESS MANAGER © {today ? today.getFullYear() : ""}{" "}
+          {profile?.business_name || "KRISHNA BUSINESS MANAGER"} ©{" "}
+          {today ? today.getFullYear() : ""}{" "}
           <span className="text-[#B58A32]">✦</span>
           <p className="mt-1">Designed for smarter business management.</p>
         </footer>
