@@ -9,19 +9,57 @@ import { supabase } from "@/lib/supabase";
 export default function LoginPage() {
   const router = useRouter();
 
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+    setMessage("");
     setLoading(true);
 
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (mode === "signup") {
+      if (password.length < 6) {
+        setError("Password must be at least 6 characters.");
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+      });
+
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+        return;
+      }
+
+      if (data.session) {
+        router.replace("/");
+        router.refresh();
+        return;
+      }
+
+      setMessage(
+        "Account created! Please check your email and verify your account before logging in."
+      );
+      setMode("login");
+      setPassword("");
+      setLoading(false);
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: cleanEmail,
       password,
     });
 
@@ -35,21 +73,25 @@ export default function LoginPage() {
     router.refresh();
   }
 
+  function changeMode(nextMode: "login" | "signup") {
+    setMode(nextMode);
+    setError("");
+    setMessage("");
+    setPassword("");
+  }
+
   return (
     <main className="min-h-screen flex items-center justify-center bg-[#071A38] p-5 relative overflow-hidden">
 
-      {/* Background Decoration */}
       <div className="absolute w-96 h-96 bg-[#D4AF62]/10 rounded-full blur-3xl -top-32 -left-32" />
       <div className="absolute w-96 h-96 bg-blue-500/10 rounded-full blur-3xl -bottom-32 -right-32" />
 
       <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-[#D4AF62]/50">
 
-        {/* Gold Header */}
         <div className="h-2 bg-gradient-to-r from-[#A87520] via-[#F8D477] to-[#A87520]" />
 
         <div className="p-7 sm:p-9">
 
-          {/* Logo */}
           <div className="flex justify-center mb-5">
             <Image
               src="/krishna-logo.svg"
@@ -63,16 +105,17 @@ export default function LoginPage() {
 
           <div className="text-center mb-8">
             <h1 className="text-2xl font-extrabold text-[#101F3C]">
-              Welcome Back!
+              {mode === "login" ? "Welcome Back!" : "Create Your Account"}
             </h1>
 
             <p className="text-sm text-slate-500 mt-2">
-              Login to your business dashboard
+              {mode === "login"
+                ? "Login to your business dashboard"
+                : "Register your business account"}
             </p>
           </div>
 
-          {/* Login Form */}
-          <form onSubmit={handleLogin} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5">
 
             <div>
               <label className="block text-sm font-bold text-[#101F3C] mb-2">
@@ -99,7 +142,10 @@ export default function LoginPage() {
                 <input
                   type={showPassword ? "text" : "password"}
                   required
-                  autoComplete="current-password"
+                  minLength={6}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -114,6 +160,11 @@ export default function LoginPage() {
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
               </div>
+              {mode === "signup" && (
+                <p className="text-xs text-slate-500 mt-2">
+                  Password must contain at least 6 characters.
+                </p>
+              )}
             </div>
 
             {error && (
@@ -122,15 +173,51 @@ export default function LoginPage() {
               </p>
             )}
 
+            {message && (
+              <p className="text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded-xl">
+                {message}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={loading}
               className="w-full bg-gradient-to-r from-[#D4AF62] to-[#B8862B] hover:from-[#E8C778] hover:to-[#C9973D] disabled:opacity-60 text-[#101F3C] font-extrabold rounded-xl p-3.5 shadow-lg transition-all"
             >
-              {loading ? "Logging in..." : "LOGIN TO DASHBOARD →"}
+              {loading
+                ? "Please wait..."
+                : mode === "login"
+                  ? "LOGIN TO DASHBOARD →"
+                  : "CREATE NEW ACCOUNT →"}
             </button>
 
           </form>
+
+          <div className="text-center mt-6">
+            {mode === "login" ? (
+              <p className="text-sm text-slate-600">
+                New to Krishna Business Manager?{" "}
+                <button
+                  type="button"
+                  onClick={() => changeMode("signup")}
+                  className="font-bold text-[#A87520] hover:underline"
+                >
+                  Create Account
+                </button>
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600">
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => changeMode("login")}
+                  className="font-bold text-[#A87520] hover:underline"
+                >
+                  Login Here
+                </button>
+              </p>
+            )}
+          </div>
 
           <div className="border-t border-slate-200 mt-7 pt-5 text-center">
             <p className="text-xs text-slate-500">
