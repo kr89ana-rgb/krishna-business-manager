@@ -20,6 +20,16 @@ type Transaction = {
   created_at: string;
 };
 
+type CashbookEntry = {
+  id: string;
+  customer_id: string | null;
+  entry_type: "cash_in" | "cash_out";
+  amount: number;
+  description: string | null;
+  entry_date: string;
+  created_at: string;
+};
+
 type BusinessProfile = {
   business_name: string | null;
   owner_name: string | null;
@@ -39,9 +49,21 @@ type PaymentReminder = {
   } | null;
 };
 
+type RecentActivity = {
+  id: string;
+  customer_id: string | null;
+  transaction_type: "received" | "paid";
+  amount: number;
+  description: string | null;
+  transaction_date: string;
+  created_at: string;
+  source: "Customer" | "Cashbook";
+};
+
 export default function Home() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [cashbookEntries, setCashbookEntries] = useState<CashbookEntry[]>([]);
   const [reminders, setReminders] = useState<PaymentReminder[]>([]);
   const [businessProfile, setBusinessProfile] =
     useState<BusinessProfile | null>(null);
@@ -52,6 +74,7 @@ export default function Home() {
 
   useEffect(() => {
     setToday(new Date());
+
     const clock = window.setInterval(() => {
       setToday(new Date());
     }, 60000);
@@ -89,6 +112,7 @@ export default function Home() {
         const [
           customerResult,
           transactionResult,
+          cashbookResult,
           reminderResult,
           profileResult,
         ] = await Promise.all([
@@ -102,6 +126,14 @@ export default function Home() {
             .from("transactions")
             .select(
               "id, customer_id, transaction_type, amount, description, transaction_date, created_at"
+            )
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false }),
+
+          supabase
+            .from("cashbook_entries")
+            .select(
+              "id, customer_id, entry_type, amount, description, entry_date, created_at"
             )
             .eq("user_id", userId)
             .order("created_at", { ascending: false }),
@@ -127,11 +159,13 @@ export default function Home() {
         if (
           customerResult.error ||
           transactionResult.error ||
+          cashbookResult.error ||
           reminderResult.error
         ) {
           setError(
             customerResult.error?.message ||
               transactionResult.error?.message ||
+              cashbookResult.error?.message ||
               reminderResult.error?.message ||
               "Unable to load dashboard."
           );
@@ -140,6 +174,7 @@ export default function Home() {
 
         setCustomers(customerResult.data || []);
         setTransactions(transactionResult.data || []);
+        setCashbookEntries(cashbookResult.data || []);
 
         setReminders(
           (reminderResult.data || []) as unknown as PaymentReminder[]
@@ -207,42 +242,88 @@ export default function Home() {
     ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
     : "";
 
-  const totalReceived = transactions
+  // Customer transactions totals
+  const customerReceived = transactions
     .filter((t) => t.transaction_type === "received")
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
-  const totalPaid = transactions
+  const customerPaid = transactions
     .filter((t) => t.transaction_type === "paid")
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
+  // Cashbook totals
+  const cashbookReceived = cashbookEntries
+    .filter((e) => e.entry_type === "cash_in")
+    .reduce((sum, e) => sum + Number(e.amount), 0);
+
+  const cashbookPaid = cashbookEntries
+    .filter((e) => e.entry_type === "cash_out")
+    .reduce((sum, e) => sum + Number(e.amount), 0);
+
+  // Combined totals
+  const totalReceived = customerReceived + cashbookReceived;
+  const totalPaid = customerPaid + cashbookPaid;
   const outstandingBalance = totalReceived - totalPaid;
 
+  // Today's data
   const todayTransactions = transactions.filter(
     (t) => t.transaction_date === todayString
   );
 
-  const todayReceived = todayTransactions
-    .filter((t) => t.transaction_type === "received")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const todayCashbook = cashbookEntries.filter(
+    (e) => e.entry_date === todayString
+  );
 
-  const todayPaid = todayTransactions
-    .filter((t) => t.transaction_type === "paid")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const todayReceived =
+    todayTransactions
+      .filter((t) => t.transaction_type === "received")
+      .reduce((sum, t) => sum + Number(t.amount), 0) +
+    todayCashbook
+      .filter((e) => e.entry_type === "cash_in")
+      .reduce((sum, e) => sum + Number(e.amount), 0);
 
+  const todayPaid =
+    todayTransactions
+      .filter((t) => t.transaction_type === "paid")
+      .reduce((sum, t) => sum + Number(t.amount), 0) +
+    todayCashbook
+      .filter((e) => e.entry_type === "cash_out")
+      .reduce((sum, e) => sum + Number(e.amount), 0);
+
+  const todayCount = todayTransactions.length + todayCashbook.length;
+
+  // Monthly data
   const monthlyTransactions = transactions.filter((t) =>
     t.transaction_date.startsWith(monthString)
   );
 
-  const monthlyReceived = monthlyTransactions
-    .filter((t) => t.transaction_type === "received")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const monthlyCashbook = cashbookEntries.filter((e) =>
+    e.entry_date.startsWith(monthString)
+  );
 
-  const monthlyPaid = monthlyTransactions
-    .filter((t) => t.transaction_type === "paid")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const monthlyReceived =
+    monthlyTransactions
+      .filter((t) => t.transaction_type === "received")
+      .reduce((sum, t) => sum + Number(t.amount), 0) +
+    monthlyCashbook
+      .filter((e) => e.entry_type === "cash_in")
+      .reduce((sum, e) => sum + Number(e.amount), 0);
 
-  const customerName = (customerId: string) =>
-    customers.find((c) => c.id === customerId)?.name || "Unknown Customer";
+  const monthlyPaid =
+    monthlyTransactions
+      .filter((t) => t.transaction_type === "paid")
+      .reduce((sum, t) => sum + Number(t.amount), 0) +
+    monthlyCashbook
+      .filter((e) => e.entry_type === "cash_out")
+      .reduce((sum, e) => sum + Number(e.amount), 0);
+
+  const monthlyCount =
+    monthlyTransactions.length + monthlyCashbook.length;
+
+  const customerName = (customerId: string | null) =>
+    customerId
+      ? customers.find((c) => c.id === customerId)?.name || "Unknown Customer"
+      : "General Cashbook Entry";
 
   const money = (amount: number) =>
     new Intl.NumberFormat("en-IN", {
@@ -272,6 +353,36 @@ export default function Home() {
     (sum, r) => sum + Number(r.amount),
     0
   );
+
+  // Combined recent activity
+  const recentActivities: RecentActivity[] = [
+    ...transactions.map((t) => ({
+      id: `transaction-${t.id}`,
+      customer_id: t.customer_id,
+      transaction_type: t.transaction_type,
+      amount: Number(t.amount),
+      description: t.description,
+      transaction_date: t.transaction_date,
+      created_at: t.created_at,
+      source: "Customer" as const,
+    })),
+
+    ...cashbookEntries.map((e) => ({
+      id: `cashbook-${e.id}`,
+      customer_id: e.customer_id,
+      transaction_type:
+        e.entry_type === "cash_in" ? ("received" as const) : ("paid" as const),
+      amount: Number(e.amount),
+      description: e.description,
+      transaction_date: e.entry_date,
+      created_at: e.created_at,
+      source: "Cashbook" as const,
+    })),
+  ].sort((a, b) => {
+    const dateCompare = b.transaction_date.localeCompare(a.transaction_date);
+    if (dateCompare !== 0) return dateCompare;
+    return b.created_at.localeCompare(a.created_at);
+  });
 
   if (loading) {
     return (
@@ -368,7 +479,9 @@ export default function Home() {
             <h2 className="text-2xl font-bold mt-3 text-green-600">
               {money(totalReceived)}
             </h2>
-            <p className="text-xs text-slate-400 mt-2">All customer receipts</p>
+            <p className="text-xs text-slate-400 mt-2">
+              Customer receipts + Cashbook cash in
+            </p>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
@@ -376,7 +489,9 @@ export default function Home() {
             <h2 className="text-2xl font-bold mt-3 text-red-600">
               {money(totalPaid)}
             </h2>
-            <p className="text-xs text-slate-400 mt-2">All customer payments</p>
+            <p className="text-xs text-slate-400 mt-2">
+              Customer payments + Cashbook cash out
+            </p>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
@@ -384,7 +499,7 @@ export default function Home() {
             <h2 className="text-2xl font-bold mt-3 text-blue-600">
               {money(outstandingBalance)}
             </h2>
-            <p className="text-xs text-slate-400 mt-2">Net ledger balance</p>
+            <p className="text-xs text-slate-400 mt-2">Combined net balance</p>
           </div>
         </div>
 
@@ -551,7 +666,7 @@ export default function Home() {
             <div className="flex justify-between items-center py-3">
               <span className="text-slate-600">Today&apos;s Transactions</span>
               <span className="font-bold text-slate-900">
-                {todayTransactions.length}
+                {todayCount}
               </span>
             </div>
           </section>
@@ -578,7 +693,7 @@ export default function Home() {
             <div className="flex justify-between items-center py-3">
               <span className="text-slate-600">Monthly Transactions</span>
               <span className="font-bold text-slate-900">
-                {monthlyTransactions.length}
+                {monthlyCount}
               </span>
             </div>
           </section>
@@ -599,7 +714,7 @@ export default function Home() {
             </Link>
           </div>
 
-          {transactions.length === 0 ? (
+          {recentActivities.length === 0 ? (
             <p className="text-center text-slate-500 py-8">
               No transactions found.
             </p>
@@ -609,42 +724,56 @@ export default function Home() {
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="p-3">Date</th>
-                    <th className="p-3">Customer</th>
+                    <th className="p-3">Customer / Details</th>
+                    <th className="p-3">Source</th>
                     <th className="p-3">Type</th>
                     <th className="p-3 text-right">Amount</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {transactions.slice(0, 10).map((transaction) => (
+                  {recentActivities.slice(0, 10).map((activity) => (
                     <tr
-                      key={transaction.id}
+                      key={activity.id}
                       className="border-b border-slate-100"
                     >
                       <td className="p-3 whitespace-nowrap">
-                        {dateFormat(transaction.transaction_date)}
+                        {dateFormat(activity.transaction_date)}
                       </td>
 
                       <td className="p-3">
-                        {customerName(transaction.customer_id)}
+                        <p className="font-medium">
+                          {customerName(activity.customer_id)}
+                        </p>
+                        {activity.description && (
+                          <p className="text-xs text-slate-400 mt-1">
+                            {activity.description}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="p-3">
+                        <span className="text-xs text-slate-500">
+                          {activity.source}
+                        </span>
                       </td>
 
                       <td className="p-3">
                         <span
                           className={
-                            transaction.transaction_type === "received"
+                            activity.transaction_type === "received"
                               ? "text-green-600 font-semibold"
                               : "text-red-600 font-semibold"
                           }
                         >
-                          {transaction.transaction_type === "received"
+                          {activity.transaction_type === "received"
                             ? "Received"
                             : "Paid"}
                         </span>
                       </td>
 
                       <td className="p-3 text-right font-semibold">
-                        {money(Number(transaction.amount))}
+                        {money(activity.amount)}
                       </td>
                     </tr>
                   ))}
@@ -661,3 +790,4 @@ export default function Home() {
     </main>
   );
 }
+
