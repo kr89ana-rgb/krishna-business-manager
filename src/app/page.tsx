@@ -230,6 +230,14 @@ export default function Home() {
             Go to Login
           </Link>
         </div>
+        <a
+  href="/downloads/krishna-business-manager.apk"
+  download="Krishna-Business-Manager.apk"
+  className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-3 rounded-xl shadow-md transition"
+>
+  <span>⬇</span>
+  Download Android App
+</a>
       </main>
     );
   }
