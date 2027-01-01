@@ -19,6 +19,7 @@ type Transaction = {
   payment_mode: string | null;
   description: string | null;
   transaction_date: string;
+  category: string | null;
 };
 
 function getToday() {
@@ -35,7 +36,7 @@ function formatDate(date: string) {
 }
 
 function money(amount: number) {
-  return "₹" + amount.toLocaleString("en-IN", {
+  return "â‚¹" + amount.toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   });
 }
@@ -106,14 +107,14 @@ export default function ReportsPage() {
           supabase
             .from("transactions")
             .select(
-              "id, customer_id, transaction_type, amount, payment_mode, description, transaction_date"
+              "id, customer_id, transaction_type, amount, payment_mode, description, transaction_date, category"
             )
             .eq("user_id", user.id)
             .order("transaction_date", { ascending: false }),
 
           supabase
             .from("cashbook_entries")
-            .select("id, customer_id, entry_type, amount, description, entry_date")
+            .select("id, customer_id, entry_type, amount, description, entry_date, category")
             .eq("user_id", user.id)
             .order("entry_date", { ascending: false }),
         ]);
@@ -138,6 +139,7 @@ export default function ReportsPage() {
           payment_mode: null,
           description: item.description || "Cashbook entry",
           transaction_date: item.entry_date,
+          category: item.category || null,
         })
       );
 
@@ -198,6 +200,31 @@ export default function ReportsPage() {
       .filter((item) => item.received > 0 || item.paid > 0);
   }, [customers, filteredTransactions]);
 
+  const categoryReport = useMemo(() => {
+    const grouped: Record<string, { type: "received" | "paid"; category: string; total: number; count: number }> = {};
+
+    filteredTransactions.forEach((item) => {
+      const category = item.category?.trim() || "Uncategorized";
+      const key = `${item.transaction_type}::${category}`;
+      if (!grouped[key]) {
+        grouped[key] = { type: item.transaction_type, category, total: 0, count: 0 };
+      }
+      grouped[key].total += Number(item.amount);
+      grouped[key].count += 1;
+    });
+
+    return Object.values(grouped).sort((a, b) =>
+      a.type.localeCompare(b.type) || a.category.localeCompare(b.category)
+    );
+  }, [filteredTransactions]);
+
+  const categoryIncome = categoryReport
+    .filter((item) => item.type === "received")
+    .reduce((sum, item) => sum + item.total, 0);
+  const categoryExpense = categoryReport
+    .filter((item) => item.type === "paid")
+    .reduce((sum, item) => sum + item.total, 0);
+
   const dailyReport = useMemo(() => {
     const grouped: Record<string, { received: number; paid: number }> = {};
 
@@ -225,6 +252,7 @@ export default function ReportsPage() {
       Date: formatDate(item.transaction_date),
       Customer: customerName(item.customer_id),
       Type: item.transaction_type,
+      Category: item.category || "Uncategorized",
       Amount: Number(item.amount),
       "Payment Mode": item.payment_mode || "",
       Description: item.description || "",
@@ -235,6 +263,13 @@ export default function ReportsPage() {
       Received: item.received,
       Paid: item.paid,
       Balance: item.balance,
+    }));
+
+    const categoryRows = categoryReport.map((item) => ({
+      Type: item.type === "received" ? "Income" : "Expense",
+      Category: item.category,
+      Transactions: item.count,
+      Total: item.total,
     }));
 
     const dailyRows = dailyReport.map((item) => ({
@@ -256,6 +291,12 @@ export default function ReportsPage() {
       workbook,
       XLSX.utils.json_to_sheet(customerRows),
       "Customer Report"
+    );
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.json_to_sheet(categoryRows),
+      "Category Report"
     );
 
     XLSX.utils.book_append_sheet(
@@ -296,11 +337,12 @@ export default function ReportsPage() {
 
     autoTable(doc, {
       startY: 73,
-      head: [["Date", "Customer", "Type", "Amount"]],
+      head: [["Date", "Customer", "Type", "Category", "Amount"]],
       body: filteredTransactions.map((item) => [
         formatDate(item.transaction_date),
         customerName(item.customer_id),
         item.transaction_type,
+        item.category || "Uncategorized",
         money(Number(item.amount)),
       ]),
       headStyles: {
@@ -314,6 +356,19 @@ export default function ReportsPage() {
         fontSize: 8,
         cellPadding: 3,
       },
+    });
+
+    autoTable(doc, {
+      startY: (doc as any).lastAutoTable?.finalY + 10 || 85,
+      head: [["Income / Expense", "Category", "Transactions", "Total"]],
+      body: categoryReport.map((item) => [
+        item.type === "received" ? "Income" : "Expense",
+        item.category,
+        String(item.count),
+        money(item.total),
+      ]),
+      headStyles: { fillColor: [11, 31, 58], textColor: [255, 255, 255] },
+      styles: { fontSize: 8, cellPadding: 3 },
     });
 
     doc.save("Krishna_Business_Report.pdf");
@@ -344,7 +399,7 @@ export default function ReportsPage() {
           disabled={loading}
           className={`${buttonClass} bg-[#0B1F3A] text-white`}
         >
-          {loading ? "Refreshing..." : "↻ Refresh Reports"}
+          {loading ? "Refreshing..." : "â†» Refresh Reports"}
         </button>
       </div>
 
@@ -358,7 +413,7 @@ export default function ReportsPage() {
       {/* Date Filter */}
       <div className={cardClass}>
         <div className="flex items-center gap-2 mb-4">
-          <span className="text-xl">📅</span>
+          <span className="text-xl">ðŸ“…</span>
           <h2 className="text-lg font-bold text-[#0B1F3A]">
             Report Date Filter
           </h2>
@@ -427,7 +482,7 @@ export default function ReportsPage() {
 
       {loading ? (
         <div className={`${cardClass} text-center py-12`}>
-          <div className="text-3xl mb-3">⏳</div>
+          <div className="text-3xl mb-3">â³</div>
           <p className="text-slate-500 font-medium">Loading reports...</p>
         </div>
       ) : (
@@ -487,16 +542,77 @@ export default function ReportsPage() {
                 onClick={downloadPDF}
                 className={`${buttonClass} bg-[#0B1F3A] text-white`}
               >
-                ↓ Download PDF
+                â†“ Download PDF
               </button>
 
               <button
                 onClick={downloadExcel}
                 className={`${buttonClass} bg-[#D4AF37] text-[#0B1F3A]`}
               >
-                ↓ Export Excel
+                â†“ Export Excel
               </button>
             </div>
+          </div>
+
+          {/* Category-wise Income & Expense Report */}
+          <div className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0B1F3A]">
+                  Category-wise Income & Expense
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Selected date range ke hisaab se category-wise total
+                </p>
+              </div>
+              <span className="text-2xl">ðŸ“‚</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                <p className="text-sm font-semibold text-green-700">Category-wise Income</p>
+                <p className="text-xl font-extrabold text-green-700 mt-1">{money(categoryIncome)}</p>
+              </div>
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-semibold text-red-700">Category-wise Expense</p>
+                <p className="text-xl font-extrabold text-red-700 mt-1">{money(categoryExpense)}</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#0B1F3A] text-white">
+                  <tr>
+                    <th className="p-3 rounded-tl-lg">Type</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Entries</th>
+                    <th className="p-3 rounded-tr-lg">Total Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoryReport.map((item) => (
+                    <tr key={`${item.type}-${item.category}`} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className={`p-3 font-semibold ${item.type === "received" ? "text-green-700" : "text-red-600"}`}>
+                        {item.type === "received" ? "Income" : "Expense"}
+                      </td>
+                      <td className="p-3 font-medium text-slate-700">{item.category}</td>
+                      <td className="p-3 text-slate-600">{item.count}</td>
+                      <td className="p-3 font-bold text-[#0B1F3A]">{money(item.total)}</td>
+                    </tr>
+                  ))}
+                  {categoryReport.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="p-8 text-center text-slate-500">
+                        No categorized transactions found for this period.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-slate-500 mt-3">
+              Old entries without a category are shown as Uncategorized.
+            </p>
           </div>
 
           {/* Daily Report */}
@@ -510,7 +626,7 @@ export default function ReportsPage() {
                   Date-wise received aur paid details
                 </p>
               </div>
-              <span className="text-2xl">📊</span>
+              <span className="text-2xl">ðŸ“Š</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -570,7 +686,7 @@ export default function ReportsPage() {
                   Har customer ka payment summary
                 </p>
               </div>
-              <span className="text-2xl">👥</span>
+              <span className="text-2xl">ðŸ‘¥</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -630,7 +746,7 @@ export default function ReportsPage() {
                   Filtered transaction history
                 </p>
               </div>
-              <span className="text-2xl">📋</span>
+              <span className="text-2xl">ðŸ“‹</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -640,6 +756,7 @@ export default function ReportsPage() {
                     <th className="p-3 rounded-tl-lg">Date</th>
                     <th className="p-3">Customer</th>
                     <th className="p-3">Type</th>
+                    <th className="p-3">Category</th>
                     <th className="p-3">Amount</th>
                     <th className="p-3 rounded-tr-lg">Description</th>
                   </tr>
@@ -669,6 +786,9 @@ export default function ReportsPage() {
                             : "Paid"}
                         </span>
                       </td>
+                      <td className="p-3 text-slate-600">
+                        {item.category || "Uncategorized"}
+                      </td>
                       <td className="p-3 font-bold text-[#0B1F3A]">
                         {money(Number(item.amount))}
                       </td>
@@ -681,7 +801,7 @@ export default function ReportsPage() {
                   {filteredTransactions.length === 0 && (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={6}
                         className="p-8 text-center text-slate-500"
                       >
                         No transactions found.

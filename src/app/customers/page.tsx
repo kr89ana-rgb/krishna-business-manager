@@ -23,6 +23,7 @@ type Transaction = {
   payment_mode: string;
   description: string | null;
   transaction_date: string;
+  category: string | null;
 };
 
 type BusinessProfile = {
@@ -41,6 +42,7 @@ type CashbookEntry = {
   amount: number;
   description: string | null;
   entry_date: string;
+  category: string | null;
 };
 
 const inputClass =
@@ -80,6 +82,7 @@ export default function CustomersPage() {
   const [description, setDescription] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
   const [transactionDate, setTransactionDate] = useState("");
+  const [category, setCategory] = useState("Customer Payment");
 
   useEffect(() => {
     setTransactionDate(new Date().toISOString().split("T")[0]);
@@ -102,7 +105,7 @@ export default function CustomersPage() {
         .order("transaction_date", { ascending: false }),
 
       supabase.from("cashbook_entries")
-        .select("id, user_id, customer_id, entry_type, amount, description, entry_date")
+        .select("id, user_id, customer_id, entry_type, amount, description, entry_date, category")
         .eq("user_id", id)
         .not("customer_id", "is", null)
         .order("entry_date", { ascending: false }),
@@ -136,6 +139,7 @@ export default function CustomersPage() {
           payment_mode: "Cashbook",
           description: entry.description,
           transaction_date: entry.entry_date,
+          category: entry.category,
         }));
 
     const allTransactions = [
@@ -315,6 +319,7 @@ export default function CustomersPage() {
       payment_mode: paymentMode,
       description: description.trim(),
       transaction_date: transactionDate,
+      category,
     });
 
     if (error) {
@@ -323,6 +328,7 @@ export default function CustomersPage() {
       setMessage("Ledger entry saved successfully!");
       setAmount("");
       setDescription("");
+      setCategory(type === "received" ? "Customer Payment" : "Other Expense");
       await loadData();
     }
 
@@ -335,6 +341,7 @@ export default function CustomersPage() {
     const rows = customerTransactions.map((t) => ({
       Date: t.transaction_date,
       Type: t.transaction_type,
+      Category: t.category || "Uncategorized",
       Description: t.description || "",
       PaymentMode: t.payment_mode,
       Amount: Number(t.amount),
@@ -459,6 +466,7 @@ export default function CustomersPage() {
       .map((t) => [
         t.transaction_date,
         t.transaction_type === "received" ? "Received" : "Paid",
+        t.category || "Uncategorized",
         t.description || "-",
         t.payment_mode || "-",
         "Rs. " + Number(t.amount).toFixed(2),
@@ -467,17 +475,18 @@ export default function CustomersPage() {
     const ledgerStartY = ((doc as any).lastAutoTable?.finalY || summaryY + 25) + 8;
     autoTable(doc, {
       startY: ledgerStartY,
-      head: [["Date", "Type", "Description", "Payment Mode", "Amount"]],
-      body: ledgerRows.length ? ledgerRows : [["-", "-", "No transactions", "-", "Rs. 0.00"]],
+      head: [["Date", "Type", "Category", "Description", "Payment Mode", "Amount"]],
+      body: ledgerRows.length ? ledgerRows : [["-", "-", "-", "No transactions", "-", "Rs. 0.00"]],
       theme: "striped",
       headStyles: { fillColor: [11, 31, 58], textColor: 255, fontSize: 8 },
       styles: { fontSize: 8, cellPadding: 3, overflow: "linebreak" },
       columnStyles: {
         0: { cellWidth: 25 },
         1: { cellWidth: 25 },
-        2: { cellWidth: "auto" },
-        3: { cellWidth: 30 },
-        4: { cellWidth: 30, halign: "right" },
+        2: { cellWidth: 27 },
+        3: { cellWidth: "auto" },
+        4: { cellWidth: 25 },
+        5: { cellWidth: 25, halign: "right" },
       },
       didDrawPage: () => {
         const pageHeight = doc.internal.pageSize.getHeight();
@@ -807,9 +816,33 @@ export default function CustomersPage() {
               </div>
 
               <form onSubmit={saveTransaction} className="grid gap-3 md:grid-cols-2">
-                <select className={inputClass} value={type} onChange={(e) => setType(e.target.value as "received" | "paid")}>
+                <select className={inputClass} value={type} onChange={(e) => { const nextType = e.target.value as "received" | "paid"; setType(nextType); setCategory(nextType === "received" ? "Customer Payment" : "Other Expense"); }}>
                   <option value="received">Money Received (Jama)</option>
                   <option value="paid">Money Paid (Bhugtan)</option>
+                </select>
+
+                <select
+                  className={inputClass}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {type === "received" ? (
+                    <>
+                      <option value="Sales">Sales</option>
+                      <option value="Customer Payment">Customer Payment</option>
+                      <option value="Other Income">Other Income</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Rent">Rent</option>
+                      <option value="Salary">Salary</option>
+                      <option value="Fuel">Fuel</option>
+                      <option value="Maintenance">Maintenance</option>
+                      <option value="Electricity">Electricity</option>
+                      <option value="Purchase">Purchase</option>
+                      <option value="Other Expense">Other Expense</option>
+                    </>
+                  )}
                 </select>
 
                 <input
@@ -862,11 +895,12 @@ export default function CustomersPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full min-w-[650px] text-left text-sm">
+                  <table className="w-full min-w-[760px] text-left text-sm">
                     <thead className="bg-[#0B1F3A] text-white">
                       <tr>
                         <th className="p-3">Date</th>
                         <th className="p-3">Type</th>
+                        <th className="p-3">Category</th>
                         <th className="p-3">Description</th>
                         <th className="p-3">Mode</th>
                         <th className="p-3 text-right">Amount</th>
@@ -886,6 +920,7 @@ export default function CustomersPage() {
                               {t.transaction_type === "received" ? "Received" : "Paid"}
                             </span>
                           </td>
+                          <td className="p-3">{t.category || "Uncategorized"}</td>
                           <td className="p-3">{t.description || "-"}</td>
                           <td className="p-3">{t.payment_mode}</td>
                           <td className="p-3 text-right font-bold text-[#0B1F3A]">

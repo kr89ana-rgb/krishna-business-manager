@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -15,6 +14,7 @@ type CashEntry = {
   description: string;
   entry_date: string;
   customer_id: string | null;
+  category?: string | null;
   created_at?: string;
 };
 type CashSettings = {
@@ -34,6 +34,17 @@ const inputStyle =
 const cardStyle =
   "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
+const incomeCategories = ["Sales", "Customer Payment", "Other Income"];
+const expenseCategories = [
+  "Rent",
+  "Salary",
+  "Fuel",
+  "Maintenance",
+  "Electricity",
+  "Purchase",
+  "Other Expense",
+];
+
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -46,6 +57,7 @@ export default function Home() {
   const [entryType, setEntryType] = useState<"cash_in" | "cash_out">("cash_in");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -237,6 +249,7 @@ export default function Home() {
       Customer:
         customers.find((c) => c.id === entry.customer_id)?.name || "General",
       Type: entry.entry_type === "cash_in" ? "Cash In" : "Cash Out",
+      Category: entry.category || "Uncategorized",
       Amount: Number(entry.amount),
     }));
 
@@ -276,12 +289,13 @@ export default function Home() {
 
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 10,
-      head: [["Date", "Description", "Customer", "Type", "Amount"]],
+      head: [["Date", "Description", "Customer", "Type", "Category", "Amount"]],
       body: monthlyEntries.map((entry) => [
         entry.entry_date,
         entry.description,
         customers.find((c) => c.id === entry.customer_id)?.name || "General",
         entry.entry_type === "cash_in" ? "Cash In" : "Cash Out",
+        entry.category || "Uncategorized",
         money(Number(entry.amount)),
       ]),
     });
@@ -292,6 +306,7 @@ export default function Home() {
   function resetEntryForm() {
     setAmount("");
     setDescription("");
+    setCategory("");
     setEntryType("cash_in");
     setSelectedCustomerId("");
     setEditingId(null);
@@ -302,8 +317,8 @@ export default function Home() {
     if (!user) return;
 
     const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0 || !description.trim()) {
-      setMessage("Please enter a valid amount and description.");
+    if (!Number.isFinite(value) || value <= 0 || !description.trim() || !category) {
+      setMessage("Please enter a valid amount, description and category.");
       return;
     }
 
@@ -315,6 +330,7 @@ export default function Home() {
       entry_type: entryType,
       amount: value,
       description: description.trim(),
+      category,
       entry_date: selectedDate,
       customer_id: selectedCustomerId || null,
     };
@@ -346,6 +362,7 @@ export default function Home() {
     setEntryType(entry.entry_type);
     setAmount(String(entry.amount));
     setDescription(entry.description);
+    setCategory(entry.category || "");
     setSelectedCustomerId(entry.customer_id || "");
     setMessage("Edit the entry and click Update Entry.");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -580,13 +597,31 @@ export default function Home() {
               </label>
               <select
                 value={entryType}
-                onChange={(e) =>
-                  setEntryType(e.target.value as "cash_in" | "cash_out")
-                }
+                onChange={(e) => {
+                  setEntryType(e.target.value as "cash_in" | "cash_out");
+                  setCategory("");
+                }}
                 className={inputStyle}
               >
                 <option value="cash_in">Cash In (Received)</option>
                 <option value="cash_out">Cash Out (Paid)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#071A38]">
+                Category
+              </label>
+              <select
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className={inputStyle}
+              >
+                <option value="">Select Category</option>
+                {(entryType === "cash_in" ? incomeCategories : expenseCategories).map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
               </select>
             </div>
 
@@ -682,12 +717,13 @@ export default function Home() {
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-100">
-              <table className="w-full min-w-[750px] text-left text-sm">
+              <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-[#071A38] text-white">
                   <tr>
                     <th className="p-4">Description</th>
                     <th className="p-4">Customer</th>
                     <th className="p-4">Type</th>
+                    <th className="p-4">Category</th>
                     <th className="p-4">Amount</th>
                     <th className="p-4">Actions</th>
                   </tr>
@@ -715,6 +751,9 @@ export default function Home() {
                         >
                           {entry.entry_type === "cash_in" ? "Cash In" : "Cash Out"}
                         </span>
+                      </td>
+                      <td className="p-4">
+                        {entry.category || "Uncategorized"}
                       </td>
                       <td className="p-4 font-bold text-[#071A38]">
                         {money(Number(entry.amount))}
