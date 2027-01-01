@@ -482,7 +482,7 @@ export default function ReportsPage() {
 
       {loading ? (
         <div className={`${cardClass} text-center py-12`}>
-          <div className="text-3xl mb-3">â³</div>
+          <div className="text-3xl mb-3">{"\u23F3"}</div>
           <p className="text-slate-500 font-medium">Loading reports...</p>
         </div>
       ) : (
