@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -26,6 +25,14 @@ type Transaction = {
   transaction_date: string;
 };
 
+type BusinessProfile = {
+  business_name: string | null;
+  owner_name: string | null;
+  mobile_number: string | null;
+  business_address: string | null;
+  logo_url: string | null;
+};
+
 type CashbookEntry = {
   id: string;
   user_id: string;
@@ -50,6 +57,7 @@ const cardClass =
 
 export default function CustomersPage() {
   const [userId, setUserId] = useState("");
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [selectedCustomer, setSelectedCustomer] =
@@ -161,6 +169,14 @@ export default function CustomersPage() {
       }
 
       setUserId(data.user.id);
+
+      const { data: profileData } = await supabase
+        .from("business_profiles")
+        .select("business_name, owner_name, mobile_number, business_address, logo_url")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+      setBusinessProfile((profileData as BusinessProfile | null) || null);
       await loadData(data.user.id);
       setLoading(false);
     }
@@ -347,49 +363,178 @@ export default function CustomersPage() {
     );
   }
 
-  function downloadPDF() {
-    if (!selectedCustomer) return;
+  async function getImageData(url: string): Promise<string | null> {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  }
 
-    const doc = new jsPDF();
+  async function createLedgerPDF() {
+    if (!selectedCustomer) return null;
 
-    doc.setFontSize(18);
-    doc.text("KRISHNA AND MOTORS", 105, 15, { align: "center" });
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const businessName = businessProfile?.business_name?.trim() || "KRISHNA AND MOTORS";
+    const logoData = businessProfile?.logo_url ? await getImageData(businessProfile.logo_url) : null;
 
+    // Professional business header
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, pageWidth, 39, "F");
+    if (logoData) {
+      try {
+        const format = logoData.startsWith("data:image/png") ? "PNG" : "JPEG";
+        doc.addImage(logoData, format, 14, 7, 24, 24, undefined, "FAST");
+      } catch {
+        // Continue generating the statement if the uploaded logo cannot be embedded.
+      }
+    }
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(17);
+    doc.text(businessName, logoData ? 43 : 14, 16);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    if (businessProfile?.owner_name) doc.text("Owner: " + businessProfile.owner_name, logoData ? 43 : 14, 23);
+    if (businessProfile?.mobile_number) doc.text("Phone: " + businessProfile.mobile_number, logoData ? 43 : 14, 29);
+    if (businessProfile?.business_address) {
+      const addressLines = doc.splitTextToSize(businessProfile.business_address, pageWidth - 28);
+      doc.text(addressLines.slice(0, 2), 14, 35);
+    }
+
+    doc.setTextColor(11, 31, 58);
+    doc.setFont("helvetica", "bold");
     doc.setFontSize(14);
-    doc.text("CUSTOMER LEDGER", 105, 24, { align: "center" });
+    doc.text("CUSTOMER LEDGER STATEMENT", pageWidth / 2, 49, { align: "center" });
 
-    doc.setFontSize(10);
-    doc.text("Customer: " + selectedCustomer.name, 14, 36);
-    doc.text("Mobile: " + (selectedCustomer.phone || "-"), 14, 43);
+    const generatedOn = new Date().toLocaleDateString("en-IN");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text("Statement Date: " + generatedOn, pageWidth - 14, 56, { align: "right" });
 
     autoTable(doc, {
-      startY: 50,
-      head: [["Particulars", "Amount"]],
+      startY: 61,
+      theme: "grid",
+      head: [["CUSTOMER DETAILS", ""]],
       body: [
-        ["Total Received", "Rs. " + totalReceived.toFixed(2)],
-        ["Total Paid", "Rs. " + totalPaid.toFixed(2)],
-        ["Balance", "Rs. " + balance.toFixed(2)],
+        ["Customer Name", selectedCustomer.name],
+        ["Mobile Number", selectedCustomer.phone || "-"],
+        ["Address", selectedCustomer.address || "-"],
       ],
+      headStyles: { fillColor: [11, 31, 58], textColor: 255, fontStyle: "bold" },
+      styles: { fontSize: 9, cellPadding: 3 },
+      columnStyles: { 0: { fontStyle: "bold", cellWidth: 48 } },
     });
 
-    const finalY = (doc as any).lastAutoTable?.finalY || 90;
-
+    const summaryY = ((doc as any).lastAutoTable?.finalY || 95) + 7;
     autoTable(doc, {
-      startY: finalY + 10,
-      head: [["Date", "Type", "Description", "Mode", "Amount"]],
-      body: customerTransactions.map((t) => [
-        t.transaction_date,
-        t.transaction_type,
-        t.description || "-",
-        t.payment_mode,
-        "Rs. " + Number(t.amount).toFixed(2),
-      ]),
-      styles: { fontSize: 8 },
+      startY: summaryY,
+      theme: "grid",
+      head: [["TOTAL RECEIVED", "TOTAL PAID", "NET BALANCE"]],
+      body: [[
+        "Rs. " + totalReceived.toFixed(2),
+        "Rs. " + totalPaid.toFixed(2),
+        "Rs. " + balance.toFixed(2),
+      ]],
+      headStyles: { fillColor: [11, 31, 58], textColor: 255, halign: "center", fontSize: 8 },
+      bodyStyles: { halign: "center", fontStyle: "bold", fontSize: 10, cellPadding: 4 },
+      columnStyles: {
+        0: { textColor: [22, 128, 75] },
+        1: { textColor: [185, 28, 28] },
+        2: { textColor: [11, 31, 58] },
+      },
     });
 
-    doc.save(
-      selectedCustomer.name.replace(/\s+/g, "_") + "_Ledger.pdf"
-    );
+    const ledgerRows = [...customerTransactions]
+      .sort((a, b) => a.transaction_date.localeCompare(b.transaction_date))
+      .map((t) => [
+        t.transaction_date,
+        t.transaction_type === "received" ? "Received" : "Paid",
+        t.description || "-",
+        t.payment_mode || "-",
+        "Rs. " + Number(t.amount).toFixed(2),
+      ]);
+
+    const ledgerStartY = ((doc as any).lastAutoTable?.finalY || summaryY + 25) + 8;
+    autoTable(doc, {
+      startY: ledgerStartY,
+      head: [["Date", "Type", "Description", "Payment Mode", "Amount"]],
+      body: ledgerRows.length ? ledgerRows : [["-", "-", "No transactions", "-", "Rs. 0.00"]],
+      theme: "striped",
+      headStyles: { fillColor: [11, 31, 58], textColor: 255, fontSize: 8 },
+      styles: { fontSize: 8, cellPadding: 3, overflow: "linebreak" },
+      columnStyles: {
+        0: { cellWidth: 25 },
+        1: { cellWidth: 25 },
+        2: { cellWidth: "auto" },
+        3: { cellWidth: 30 },
+        4: { cellWidth: 30, halign: "right" },
+      },
+      didDrawPage: () => {
+        const pageHeight = doc.internal.pageSize.getHeight();
+        doc.setDrawColor(212, 175, 55);
+        doc.line(14, pageHeight - 15, pageWidth - 14, pageHeight - 15);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text("Generated by KRISHNA BUSINESS MANAGER", 14, pageHeight - 9);
+        doc.text("Page " + doc.getCurrentPageInfo().pageNumber, pageWidth - 14, pageHeight - 9, { align: "right" });
+      },
+    });
+
+    return doc;
+  }
+
+  async function downloadPDF() {
+    if (!selectedCustomer) return;
+    setMessage("Preparing customer statement...");
+    const doc = await createLedgerPDF();
+    if (!doc) return;
+    doc.save(selectedCustomer.name.replace(/[^a-z0-9]/gi, "_") + "_Ledger_Statement.pdf");
+    setMessage("Professional customer statement downloaded successfully!");
+  }
+
+  async function sharePDF() {
+    if (!selectedCustomer) return;
+    setMessage("Preparing PDF for sharing...");
+    const doc = await createLedgerPDF();
+    if (!doc) return;
+
+    const fileName = selectedCustomer.name.replace(/[^a-z0-9]/gi, "_") + "_Ledger_Statement.pdf";
+    const blob = doc.output("blob");
+    const file = new File([blob], fileName, { type: "application/pdf" });
+
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({
+          title: "Customer Ledger - " + selectedCustomer.name,
+          text: "Customer ledger statement from " + (businessProfile?.business_name || "KRISHNA AND MOTORS"),
+          files: [file],
+        });
+        setMessage("Share window opened successfully.");
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          setMessage("Sharing cancelled.");
+          return;
+        }
+      }
+    }
+
+    doc.save(fileName);
+    const phoneNumber = (selectedCustomer.phone || "").replace(/\D/g, "");
+    const text = encodeURIComponent("Namaste " + selectedCustomer.name + ", your ledger statement from " + (businessProfile?.business_name || "KRISHNA AND MOTORS") + " is attached. Please find the PDF downloaded on your device.");
+    window.open(phoneNumber ? "https://wa.me/91" + phoneNumber.replace(/^91/, "") + "?text=" + text : "https://wa.me/?text=" + text, "_blank");
+    setMessage("PDF downloaded. WhatsApp opened; please attach the downloaded PDF before sending.");
   }
 
   if (loading) {
@@ -646,6 +791,9 @@ export default function CustomersPage() {
               <div className="mb-6 flex flex-wrap gap-3">
                 <button onClick={downloadPDF} className="rounded-xl bg-red-700 px-4 py-3 font-semibold text-white hover:bg-red-800">
                   Download PDF
+                </button>
+                <button onClick={sharePDF} className="rounded-xl bg-green-700 px-4 py-3 font-semibold text-white hover:bg-green-800">
+                  Share PDF
                 </button>
                 <button onClick={downloadExcel} className={primaryButton}>
                   Export Excel
