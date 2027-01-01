@@ -44,7 +44,7 @@ export default function LoginPage() {
       }
 
       if (data.session) {
-        router.replace("/");
+       window.location.href = "/dashboard";
         router.refresh();
         return;
       }
@@ -69,7 +69,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.replace("/");
+    window.location.href = "/dashboard";
     router.refresh();
   }
 

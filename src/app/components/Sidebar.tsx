@@ -11,11 +11,12 @@ export default function Sidebar() {
   const router = useRouter();
 
   const menu = [
-    { name: "Dashboard", href: "/", icon: "⌂" },
+    { name: "Dashboard", href: "/dashboard", icon: "⌂" },
     { name: "Cashbook", href: "/cashbook", icon: "₹" },
     { name: "Customers", href: "/customers", icon: "♙" },
     { name: "Reminders", href: "/reminders", icon: "◷" },
     { name: "Reports", href: "/reports", icon: "▤" },
+    { name: "Business Profile", href: "/profile", icon: "♙" },
   ];
 
   async function handleLogout() {
@@ -25,8 +26,6 @@ export default function Sidebar() {
 
   return (
     <aside className="w-full md:w-64 md:min-h-screen md:h-screen md:sticky md:top-0 shrink-0 bg-[#071A38] text-white p-4 md:p-5 flex flex-col border-r border-[#D4AF62]">
-
-      {/* PREMIUM KRISHNA LOGO */}
       <div className="flex flex-col items-center mb-8">
         <Image
           src="/krishna-logo.svg"
@@ -40,7 +39,6 @@ export default function Sidebar() {
         <div className="w-full h-px bg-gradient-to-r from-transparent via-[#D4AF62] to-transparent mt-3" />
       </div>
 
-      {/* NAVIGATION */}
       <div>
         <p className="text-[10px] font-bold tracking-[2px] text-[#D4AF62] px-3 mb-3">
           MAIN MENU
@@ -49,10 +47,8 @@ export default function Sidebar() {
         <nav className="flex flex-wrap md:flex-col gap-2">
           {menu.map((item) => {
             const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href ||
-                  pathname.startsWith(item.href + "/");
+              pathname === item.href ||
+              pathname.startsWith(item.href + "/");
 
             return (
               <Link
@@ -68,7 +64,6 @@ export default function Sidebar() {
                 <span className="text-xl w-6 text-center">
                   {item.icon}
                 </span>
-
                 <span className="text-sm font-semibold">
                   {item.name}
                 </span>
@@ -78,7 +73,6 @@ export default function Sidebar() {
         </nav>
       </div>
 
-      {/* BOTTOM BRANDING */}
       <div className="hidden md:block mt-auto">
         <div className="border-t border-[#D4AF62]/40 pt-5 mb-4">
           <p className="text-xs text-slate-400 text-center">
@@ -97,14 +91,13 @@ export default function Sidebar() {
         </button>
       </div>
 
-      {/* MOBILE LOGOUT */}
       <button
         onClick={handleLogout}
         className="md:hidden mt-3 px-3 py-2 rounded-xl text-red-300 hover:bg-red-500/10 text-sm text-left"
       >
         ↪ Logout
       </button>
-
     </aside>
   );
 }
+

@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -14,13 +15,16 @@ export default function AppShell({
   const pathname = usePathname();
   const router = useRouter();
 
-  const isLoginPage = pathname === "/login";
+  const isPublicPage =
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/download";
 
   const [authorized, setAuthorized] = useState(false);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    if (isLoginPage) {
+    if (isPublicPage) {
       setChecking(false);
       return;
     }
@@ -67,14 +71,14 @@ export default function AppShell({
       active = false;
       subscription.unsubscribe();
     };
-  }, [isLoginPage, router]);
+  }, [isPublicPage, router]);
 
-  // Login page par sidebar nahi dikhana
-  if (isLoginPage) {
+  // Public pages par login ki zarurat nahi
+  if (isPublicPage) {
     return <>{children}</>;
   }
 
-  // Authentication check hone tak loading
+  // Login check
   if (checking || !authorized) {
     return (
       <main className="min-h-screen bg-slate-100 flex items-center justify-center">
