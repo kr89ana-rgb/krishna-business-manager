@@ -36,7 +36,7 @@ function formatDate(date: string) {
 }
 
 function money(amount: number) {
-  return "â‚¹" + amount.toLocaleString("en-IN", {
+  return "\u20B9" + amount.toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   });
 }
@@ -399,7 +399,7 @@ export default function ReportsPage() {
           disabled={loading}
           className={`${buttonClass} bg-[#0B1F3A] text-white`}
         >
-          {loading ? "Refreshing..." : "â†» Refresh Reports"}
+         {loading ? "Refreshing..." : "\u21BB Refresh Reports"}
         </button>
       </div>
 
@@ -413,7 +413,7 @@ export default function ReportsPage() {
       {/* Date Filter */}
       <div className={cardClass}>
         <div className="flex items-center gap-2 mb-4">
-          <span className="text-xl">ðŸ“…</span>
+          <span className="text-xl">{"\uD83D\uDCC5"}</span>
           <h2 className="text-lg font-bold text-[#0B1F3A]">
             Report Date Filter
           </h2>
@@ -542,14 +542,14 @@ export default function ReportsPage() {
                 onClick={downloadPDF}
                 className={`${buttonClass} bg-[#0B1F3A] text-white`}
               >
-                â†“ Download PDF
+               {"\u2193"} Download PDF
               </button>
 
               <button
                 onClick={downloadExcel}
                 className={`${buttonClass} bg-[#D4AF37] text-[#0B1F3A]`}
               >
-                â†“ Export Excel
+                {"\u2193"} Export Excel
               </button>
             </div>
           </div>
@@ -565,10 +565,11 @@ export default function ReportsPage() {
                   Selected date range ke hisaab se category-wise total
                 </p>
               </div>
-              <span className="text-2xl">ðŸ“‚</span>
-            </div>
-
+             <span className="text-2xl">{"\uD83D\uDCC2"}</span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+           </div>
+
+
               <div className="rounded-xl border border-green-200 bg-green-50 p-4">
                 <p className="text-sm font-semibold text-green-700">Category-wise Income</p>
                 <p className="text-xl font-extrabold text-green-700 mt-1">{money(categoryIncome)}</p>
@@ -626,7 +627,7 @@ export default function ReportsPage() {
                   Date-wise received aur paid details
                 </p>
               </div>
-              <span className="text-2xl">ðŸ“Š</span>
+             <span className="text-2xl">{"\uD83D\uDCCA"}</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -686,7 +687,7 @@ export default function ReportsPage() {
                   Har customer ka payment summary
                 </p>
               </div>
-              <span className="text-2xl">ðŸ‘¥</span>
+             <span className="text-2xl">{"\uD83D\uDC65"}</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -746,7 +747,7 @@ export default function ReportsPage() {
                   Filtered transaction history
                 </p>
               </div>
-              <span className="text-2xl">ðŸ“‹</span>
+              <span className="text-2xl">{"\uD83D\uDCCB"}</span>
             </div>
 
             <div className="overflow-x-auto">
